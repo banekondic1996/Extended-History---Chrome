@@ -236,8 +236,8 @@ Fixed/changed in version 4.3.2:
 -Added quick bar option
 
 Fixed/changed in version 4.3.3 (in testing):
--Memory usage optimizations
--Upgraded Sqlite3 to newest version (3.46.1 to 3.54.1)
+-Added experimental option to reduce memory usage
+-Performance improvements (upgraded Sqlite3 from 3.46.1 to 3.54.1)
 -Small CSS fixes
 </pre>
 
