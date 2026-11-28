@@ -1356,5 +1356,7 @@
   "add_to_quick_bar": {"message": "Toevoegen aan snelle balk"},
   "add_domain_to_quick_bar_prompt": {"message": "Domein toevoegen aan de snelle balk (bijv. example.com):"},
   "quick_bar_added": {"message": "{0} toegevoegd aan de snelle balk"},
-  "quick_bar_exists": {"message": "{0} staat al in de snelle balk"}
+  "quick_bar_exists": {"message": "{0} staat al in de snelle balk"},
+  "db_idle_shutdown": {"message": "Geheugen vrijmaken bij inactiviteit (Experimenteel)"},
+  "db_idle_shutdown_desc": {"message": "Stopt de database-engine na ongeveer 45 seconden zonder gebruik om RAM vrij te maken. De volgende keer dat je Extended History opent, duurt het ongeveer een seconde om de database opnieuw op te starten (\"Database starten\"). Uit: opent onmiddellijk, maar de database blijft in het geheugen."}
 }

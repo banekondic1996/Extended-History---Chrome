@@ -1366,5 +1366,7 @@
   "add_to_quick_bar": {"message": "Añadir a la barra rápida"},
   "add_domain_to_quick_bar_prompt": {"message": "Añadir dominio a la barra rápida (p. ej., example.com):"},
   "quick_bar_added": {"message": "Se añadió {0} a la barra rápida"},
-  "quick_bar_exists": {"message": "{0} ya está en la barra rápida"}
+  "quick_bar_exists": {"message": "{0} ya está en la barra rápida"},
+  "db_idle_shutdown": {"message": "Liberar memoria cuando está inactivo (Experimental)"},
+  "db_idle_shutdown_desc": {"message": "Detiene el motor de la base de datos tras unos 45 segundos sin uso para liberar RAM. La próxima vez que abras Extended History, tardará aproximadamente un segundo en volver a iniciar la base de datos (\"Iniciando base de datos\"). Desactivado: se abre al instante, pero la base de datos permanece en memoria."}
 }

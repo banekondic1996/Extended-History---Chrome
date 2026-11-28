@@ -438,6 +438,12 @@
   "history_merge_interval": {
     "message": "History merge interval"
   },
+  "db_idle_shutdown": {
+    "message": "Free memory when idle (Experimental)"
+  },
+  "db_idle_shutdown_desc": {
+    "message": "Stops the database engine after about 45 seconds without use to free some RAM. The next time you open Extended History it needs about a second to start the database again (\"Starting database\"). Off: opens instantly, but the database stays in memory."
+  },
   "history_merge_interval_desc": {
     "message": "How often browser history is merged into local storage. 30min is optimal, but you can put more if using PC for longer hours"
   },

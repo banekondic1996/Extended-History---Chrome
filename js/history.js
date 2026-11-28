@@ -4269,6 +4269,8 @@ function populateSettings(s) {
   applyTimeTrackingState(s.timeTrackingEnabled !== false);
   const syncIntervalInput = document.getElementById('syncIntervalInput');
   if (syncIntervalInput) syncIntervalInput.value = typeof s.syncInterval === 'number' ? s.syncInterval : 30;
+  const dbIdleTgl = document.getElementById('dbIdleShutdownToggle');
+  if (dbIdleTgl) dbIdleTgl.checked = s.dbIdleShutdown === true;
 
   // Auto-store idle tabs
   const autoStoreTgl = document.getElementById('autoStoreToggle');
@@ -4484,6 +4486,7 @@ async function saveSettings() {
         autoExportWebDavPassword,
         timeTrackingEnabled: document.getElementById('timeTrackingToggle')?.checked !== false,
         syncInterval: Math.max(1, Math.min(1440, parseInt(document.getElementById('syncIntervalInput')?.value || '30') || 30)),
+        dbIdleShutdown: document.getElementById('dbIdleShutdownToggle')?.checked === true,
         autoStoreEnabled: document.getElementById('autoStoreToggle')?.checked === true,
         autoStoreHours: Math.max(1, Math.min(168, parseInt(document.getElementById('autoStoreHoursInput')?.value || '6') || 6))
       } 

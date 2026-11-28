@@ -1356,5 +1356,7 @@
   "add_to_quick_bar": {"message": "添加到快捷栏"},
   "add_domain_to_quick_bar_prompt": {"message": "将域名添加到快捷栏（例如 example.com）："},
   "quick_bar_added": {"message": "已将 {0} 添加到快捷栏"},
-  "quick_bar_exists": {"message": "{0} 已在快捷栏中"}
+  "quick_bar_exists": {"message": "{0} 已在快捷栏中"},
+  "db_idle_shutdown": {"message": "空闲时释放内存（实验性）"},
+  "db_idle_shutdown_desc": {"message": "数据库引擎在闲置约 45 秒后停止运行，以释放 RAM。下次打开 Extended History 时，重新启动数据库需要大约一秒钟（“正在启动数据库”）。关闭：打开时无需等待，但数据库会一直驻留在内存中。"}
 }

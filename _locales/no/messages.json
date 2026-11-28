@@ -1344,5 +1344,7 @@
   "add_to_quick_bar": {"message": "Legg til i hurtiglinjen"},
   "add_domain_to_quick_bar_prompt": {"message": "Legg til domene i hurtiglinjen (f.eks. example.com):"},
   "quick_bar_added": {"message": "{0} lagt til i hurtiglinjen"},
-  "quick_bar_exists": {"message": "{0} finnes allerede i hurtiglinjen"}
+  "quick_bar_exists": {"message": "{0} finnes allerede i hurtiglinjen"},
+  "db_idle_shutdown": {"message": "Frigjør minne ved inaktivitet (Eksperimentell)"},
+  "db_idle_shutdown_desc": {"message": "Stopper databasemotoren etter omtrent 45 sekunder uten bruk for å frigjøre RAM. Neste gang du åpner Extended History, tar det omtrent ett sekund å starte databasen på nytt (\"Starter database\"). Av: åpnes umiddelbart, men databasen forblir i minnet."}
 }

@@ -117,7 +117,7 @@ a { color: inherit; text-decoration: none; }
 .logo-text { font-size: 0.95rem; font-weight: 600; letter-spacing: -0.01em; }
 .logo-sub  { font-size: 0.65rem; color: var(--text3); margin-top: 1px; }
 
-.nav-body { flex: 1; padding: 12px 8px; overflow-y: auto; scrollbar-width: none; }
+.nav-body { flex: 1; padding: 4px 8px; overflow-y: auto; scrollbar-width: none; }
 .nav-body::-webkit-scrollbar { display: none; }
 
 .nav-group-label {
@@ -126,7 +126,7 @@ a { color: inherit; text-decoration: none; }
   color: var(--text3);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  padding: 8px 12px 4px;
+  padding: 8px 8px 4px;
 }
 
 .nav-item {
@@ -1174,7 +1174,7 @@ input[type="color"] { opacity: 0; position: absolute; pointer-events: none; widt
 
 /* ── Search clear button ── */
 .search-clear-btn {
-  background:none;border:none;outline:none;color:var(--text3);font-size:11px;
+  background:none;border:none;outline:none;color:var(--text2);font-size:11px;
   cursor:pointer;padding:8px 4px;border-radius:4px;display:none;flex-shrink:0;
   transition:color .1s;line-height:1;
 }
