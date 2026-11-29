@@ -999,15 +999,6 @@ const Ops = {
 
 self.onmessage = async (ev) => {
   const { id, op, args } = ev.data || {};
-  if (op === 'idleCheck') {                           // "may you be shutdown?" — answered at once, never queued behind `gate`
-    let safe = false;
-    try {
-      safe = !readyPromise || (progress.phase === 'ready' && !gate && !bulkActive && !pendingFinish && !needsRepair);
-      if (safe && readyPromise) Ops.flush();          // synchronous=OFF: make sure everything is on disk before the worker is killed
-    } catch (_) { safe = false; }
-    postMessage({ id, ok: true, result: safe });
-    return;
-  }
   try {
     if (!readyPromise) readyPromise = openDb();
     readyPromise.catch(() => {});

@@ -1178,7 +1178,5 @@
   "add_to_quick_bar": {"message": "Ad lineam celerem adde"},
   "add_domain_to_quick_bar_prompt": {"message": "Dominium ad lineam celerem adde (ex. example.com):"},
   "quick_bar_added": {"message": "{0} ad lineam celerem additum"},
-  "quick_bar_exists": {"message": "{0} iam in linea celeri est"},
-  "db_idle_shutdown": {"message": "Memoriam liberare cum otiosum est (Experimentale)"},
-  "db_idle_shutdown_desc": {"message": "Machinam datorum post circiter 45 secundas sine usu sistit ut RAM liberet. Proximo tempore Extended History aperies, circiter unam secundam opus erit ut machina datorum iterum incipiatur (\"Machina datorum incipitur\"). Off: statim aperitur, sed machina datorum in memoria manet."}
+  "quick_bar_exists": {"message": "{0} iam in linea celeri est"}
 }

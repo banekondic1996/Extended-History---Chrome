@@ -38,7 +38,6 @@ const DEFAULT_SETTINGS = {
   ignoreListInvert: false, // Allow-list mode: ignore EVERY site except the ones in the list
   syncInterval: 30,        // Minutes between flushing today's browser history → local storage (0 = every visit)
   timeTrackingEnabled: true, // Whether to track time spent per domain
-  dbIdleShutdown: false,     // Stop the SQLite worker after ~45 s idle to free RAM (costs ~1 s to restart on next use)
   autoStoreEnabled: false,   // Auto-store tabs idle for too long
   autoStoreHours: 6,         // Hours of no focus before a tab is auto-stored
   toolbarIcon: 'default',    // Toolbar icon variant: default|bw|emerald|green|gold|pink|red|orange|blue|purple
@@ -3483,7 +3482,6 @@ async function handle(msg) {
       if (msg.settings.hasOwnProperty('toolbarIcon'))       applyToolbarIcon(next.toolbarIcon);
       if (msg.settings.hasOwnProperty('popupAsSidebar'))    applyPopupMode(next.popupAsSidebar === true);
       if (msg.settings.hasOwnProperty('contextMenuEnabled')) await ensureContextMenus();
-      if (msg.settings.hasOwnProperty('dbIdleShutdown') && await _useSql()) { try { await EhSql.setIdle(next.dbIdleShutdown === true); } catch (_) {} }
       return {success:true,settings:next};
     }
     case 'EXPORT_BEGIN': {

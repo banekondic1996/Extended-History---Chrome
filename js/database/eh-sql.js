@@ -13,24 +13,14 @@ const EhSql = (() => {
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const lim = (v) => (v === Infinity || v === -Infinity || v === undefined ? null : v);
 
-  // "Free memory when idle" (Settings → Performance). Default off.
-  async function idleSetting() {
-    try { const r = await chrome.storage.local.get('eh_settings'); return !!(r.eh_settings && r.eh_settings.dbIdleShutdown === true); }
-    catch (_) { return false; }
-  }
-
   function ensureOffscreen() {
     if (!_offPromise) {
       _offPromise = (async () => {
         try {
           const ctx = chrome.runtime.getContexts ? await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] }) : [];
-          const idle = await idleSetting();
-          if (ctx.length) {
-            // An offscreen page from before this service worker restarted: it keeps its own copy of the setting — refresh it.
-            chrome.runtime.sendMessage({ target: 'eh-sql', op: 'setIdle', args: { enabled: idle } }).catch(() => {});
-          } else {
+          if (!ctx.length) {
             await chrome.offscreen.createDocument({
-              url: 'html/offscreen.html' + (idle ? '?idle=1' : ''),      // the offscreen page has no chrome.storage: the setting travels in its URL
+              url: 'html/offscreen.html',
               reasons: ['WORKERS'],
               justification: 'Run the SQLite (WASM) history database in a Worker',
             });
@@ -89,8 +79,6 @@ const EhSql = (() => {
     isSql: true,
     reset() { _offPromise = null; },      // forget the offscreen document (it was closed)
     rpc, forEachSlice, getAll,
-    setIdle: (enabled) => rpc('setIdle', { enabled: !!enabled }),   // turn the idle shutdown of the worker on/off at runtime
-    recycle: () => rpc('recycle'),      // restart the worker so its grown WebAssembly memory is returned (background.js calls this after imports)
     count:  () => rpc('count'),
     size:   () => rpc('size'),
     clear:  () => rpc('clear'),                 // drops the database file and starts a new one → disk space is freed
