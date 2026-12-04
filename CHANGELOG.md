@@ -235,10 +235,15 @@ Fixed/changed in version 4.3.1:
 Fixed/changed in version 4.3.2:
 -Added quick bar option
 
-Fixed/changed in version 4.3.3 (in testing):
--Added experimental option to reduce memory usage
--Performance improvements (upgraded Sqlite3 from 3.46.1 to 3.54.1)
--Small CSS fixes
+Fixed/changed in version 4.3.3 (skipped):
+-̶A̶d̶d̶e̶d̶ ̶e̶x̶p̶e̶r̶i̶m̶e̶n̶t̶a̶l̶ ̶o̶p̶t̶i̶o̶n̶ ̶t̶o̶ ̶r̶e̶d̶u̶c̶e̶ ̶m̶e̶m̶o̶r̶y̶ ̶u̶s̶a̶g̶e̶ (reverted for now)
+̶-̶P̶e̶r̶f̶o̶r̶m̶a̶n̶c̶e̶ ̶i̶m̶p̶r̶o̶v̶e̶m̶e̶n̶t̶s̶ ̶(̶u̶p̶g̶r̶a̶d̶e̶d̶ ̶S̶q̶l̶i̶t̶e̶3̶ ̶f̶r̶o̶m̶ ̶3̶.̶4̶6̶.̶1̶ ̶t̶o̶ ̶3̶.̶5̶4̶.̶1̶)̶ (reverted for now)
+-CSS fixes (search input X button wasn't visible enough)
+
+Fixed/changed in version 4.3.4:
+-Right clicking date buttons now shows history from oldest to newest (works in calendar mode too) (firefox user request)
+-CSS fixes (calendar arrow buttons)
+
 </pre>
 
 
