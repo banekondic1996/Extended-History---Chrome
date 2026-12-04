@@ -460,6 +460,7 @@ let selected     = new Set();
 let selMode      = false;
 let filterDate   = null; // 'YYYY-MM-DD'
 let filterHour   = null; // 0-23
+let dateOldestFirst = false; // set by right-clicking a specific date pill / calendar day: that day lists oldest → newest
 let searchTimer  = null;
 let _curSettings = {};
 
@@ -669,8 +670,9 @@ async function doSearch() {
     const qf = (window.QuickFilters && window.QuickFilters.activePatterns && window.QuickFilters.activePatterns()) || null;   // applied by the database over the whole history
     const r = await sendLong('SEARCH', { query, mode, startDate, endDate, limit: FIRST, qf, expr, noTotal: true, cid: EH_CID, token: gen });
     if (gen !== _searchGen || r.cancelled) return;      // a newer search (next keystroke) replaced this one
+    const oldestFirst = dateOldestFirst && !!filterDate;   // right-clicked day: oldest on top
     allResults = applyQuickFilterEntries(r.entries);
-    buildVirtualList();
+    if (!oldestFirst) buildVirtualList();                  // oldest-first needs the whole day before the first paint
     if (!startDate && !endDate) mergeLiveTodayIntoAll(gen, query, mode).catch(() => {});
     if (r.entries.length >= FIRST) {
       // The rest arrives in modest steps (not one 19 000-row query): the database can notice a newer keystroke
@@ -681,11 +683,16 @@ async function doSearch() {
         if (gen !== _searchGen || r2.cancelled) return;
         const had = allResults.length;
         allResults = allResults.concat(applyQuickFilterEntries(r2.entries));
-        if (vsOffset >= had && allResults.length > had) appendPage();
+        if (!oldestFirst && vsOffset >= had && allResults.length > had) appendPage();
         offset += r2.entries.length;
         if (r2.entries.length < Math.min(STEP, MAX - (offset - r2.entries.length))) break;
       }
       if (!startDate && !endDate) mergeLiveTodayIntoAll(gen, query, mode).catch(() => {});
+    }
+    if (oldestFirst) {
+      if (gen !== _searchGen) return;
+      allResults.sort((a, b) => a.visitTime - b.visitTime);
+      buildVirtualList();
     }
   } catch (err) {
     if (gen !== _searchGen) return;
@@ -936,6 +943,13 @@ function buildDateNav(retentionDays) {
     const pill = ev.target.closest('.dn-pill');
     if (pill && scroll.contains(pill)) activateDatePill(pill.dataset.date);
   });
+  // Right-click a specific day (incl. Today / Yesterday) → same day, but oldest entry on top
+  scroll.addEventListener('contextmenu', (ev) => {
+    const pill = ev.target.closest('.dn-pill');
+    if (!pill || !scroll.contains(pill) || !pill.dataset.date) return;
+    ev.preventDefault();
+    activateDatePill(pill.dataset.date, false, undefined, true);
+  });
   const allPillBtn = document.getElementById('dnAllPill');
   allPillBtn.textContent=tr('all','All');
   if (allPillBtn) allPillBtn.addEventListener('click', () => activateDatePill('all'));
@@ -1023,8 +1037,9 @@ async function jumpToOldestDay() {
   activateDatePill(vpKey(idx));
 }
 
-function activateDatePill(key, silent, hour) {
+function activateDatePill(key, silent, hour, oldestFirst) {
   filterHour = null;
+  dateOldestFirst = !!oldestFirst && key !== 'all';
   document.querySelectorAll('.hn-pill').forEach(b => b.classList.remove('active'));
   document.querySelector('.hn-pill[data-h="all"]')?.classList.add('active');
 
@@ -1210,12 +1225,19 @@ function renderCalendarWidget() {
       if (key > todayKey || noData) return;
       calSelectDate(key);
     });
+    // Right-click: same day, oldest entry on top (History only; not Reading Mode)
+    btn.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (key > todayKey || noData || _calTarget === 'reading') return;
+      calSelectDate(key, true);
+    });
     daysEl.appendChild(btn);
   }
 }
 
-function calSelectDate(key) {
+function calSelectDate(key, oldestFirst) {
   closeCalPickers();
+  if (oldestFirst && _calTarget !== 'reading') { activateDatePill(key, false, undefined, true); return; }
   calActivate(key); // handles the active date, calendar sync, and the search / filter
 }
 
