@@ -1291,10 +1291,11 @@ body.cal-sidebar-active .main {
 
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
 .cal-arrow-btn {
-  flex-shrink: 0; width: 28px; height: 28px; border-radius: 8px;
+  flex-shrink: 0; width: 35px; height: 32px; border-radius: 8px;
   background: var(--surf2); border: 1px solid var(--border2); color: var(--text2);
   font-size: 1rem; line-height: 1; cursor: pointer; 
   /* transition: all 0.12s; */
+  line-height: 2px;
 }
 .cal-arrow-btn:hover { background: var(--surf3); color: var(--text); }
 .cal-head-labels { display: flex; gap: 6px; flex: 1; justify-content: center; }
