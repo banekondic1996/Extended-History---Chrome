@@ -250,6 +250,7 @@ Fixed/changed in version 4.3.5:
 -Added experimental option to reduce memory usage
 -Fixed filter by domain not returning filtering to 'All fields" when typing into search input
 -Devices tab translation fixes
+-Memory usage optimization
 
 </pre>
 
