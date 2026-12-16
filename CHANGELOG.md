@@ -244,6 +244,13 @@ Fixed/changed in version 4.3.4:
 -Right clicking date buttons now shows history from oldest to newest (works in calendar mode too) (firefox user request)
 -CSS fixes (calendar arrow buttons)
 
+Fixed/changed in version 4.3.5:
+-Added filter by domains in bookmarks list
+-Added quick filters and expression mode for reading mode
+-Added experimental option to reduce memory usage
+-Fixed filter by domain not returning filtering to 'All fields" when typing into search input
+-Devices tab translation fixes
+
 </pre>
 
 
