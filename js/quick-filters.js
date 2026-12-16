@@ -30,6 +30,7 @@ function qfToast(msg, type = 'ok') {
 let _qfList     = [];   // [{id,name,patterns:[]}]
 let _qfActiveId = '';   // '' = no filter applied
 let _qfEditingId = null; // id currently being edited in the panel form, or null = "new"
+let _qfRmActiveId = ''; // quick filter chosen in Reading Mode (#rmQuickFilterSelect) — independent from the History one
 
 // ── Matching ─────────────────────────────────────────────────────────────────
 // Keyword rules: a keyword matches only as a WHOLE word — "ana" matches "ana", "my ana-page" or
@@ -83,11 +84,8 @@ function applyQuickFilterEntries(entries) {
   return entries.filter(e => qfEntryMatches(e, filter));
 }
 
-// ── Dropdown (next to search box) ───────────────────────────────────────────
-function qfRenderDropdown() {
-  const sel = document.getElementById('quickFilterSelect');
-  if (!sel) return;
-  const prev = _qfActiveId;
+// ── Dropdowns (History search row + Reading Mode search row) ────────────────
+function qfFillSelect(sel, prev) {
   sel.innerHTML = '<option value="">'+tr('quick_filters_none','Quick Filters: None')+'</option>';
   for (const f of _qfList) {
     const opt = document.createElement('option');
@@ -97,7 +95,14 @@ function qfRenderDropdown() {
   }
   // Keep current selection if it still exists, else reset to none
   sel.value = _qfList.some(f => f.id === prev) ? prev : '';
-  _qfActiveId = sel.value;
+  return sel.value;
+}
+
+function qfRenderDropdown() {
+  const sel = document.getElementById('quickFilterSelect');
+  if (sel) _qfActiveId = qfFillSelect(sel, _qfActiveId);
+  const rmSel = document.getElementById('rmQuickFilterSelect');
+  if (rmSel) _qfRmActiveId = qfFillSelect(rmSel, _qfRmActiveId);
 }
 
 async function qfLoadList() {
@@ -112,10 +117,14 @@ async function qfLoadList() {
 
 function qfWireDropdown() {
   const sel = document.getElementById('quickFilterSelect');
-  if (!sel) return;
-  sel.addEventListener('change', () => {
+  if (sel) sel.addEventListener('change', () => {
     _qfActiveId = sel.value;
     if (typeof doSearch === 'function') doSearch();
+  });
+  const rmSel = document.getElementById('rmQuickFilterSelect');
+  if (rmSel) rmSel.addEventListener('change', () => {
+    _qfRmActiveId = rmSel.value;
+    if (typeof rmDoFilter === 'function') rmDoFilter();
   });
 }
 
@@ -252,7 +261,16 @@ function qfActivePatterns() {
   return f && (f.patterns || []).length ? f.patterns : null;
 }
 
+// Reading Mode: returns a predicate for the quick filter picked there (null = none). Same matching rules as History.
+function qfRmMatcher() {
+  if (!_qfRmActiveId) return null;
+  const f = _qfList.find(x => x.id === _qfRmActiveId);
+  if (!f || !(f.patterns || []).length) return null;
+  return e => qfEntryMatches(e, f);
+}
+
 window.QuickFilters = {
+  rmMatcher: qfRmMatcher,
   activePatterns: qfActivePatterns,
   loadPanel: loadQuickFiltersPanel,
   reload: qfLoadList,

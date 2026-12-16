@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS = {
   ignoreListInvert: false, // Allow-list mode: ignore EVERY site except the ones in the list
   syncInterval: 30,        // Minutes between flushing today's browser history → local storage (0 = every visit)
   timeTrackingEnabled: true, // Whether to track time spent per domain
+  dbIdleShutdown: false,     // Stop the SQLite worker after ~45 s idle to free RAM (costs ~1 s to restart on next use)
   autoStoreEnabled: false,   // Auto-store tabs idle for too long
   autoStoreHours: 6,         // Hours of no focus before a tab is auto-stored
   toolbarIcon: 'default',    // Toolbar icon variant: default|bw|emerald|green|gold|pink|red|orange|blue|purple
@@ -656,8 +657,13 @@ async function pruneStoredIdb(cutoff, maxEntries) {
   if (_entriesCache) { const gone = new Set(ids); _entriesCache = _entriesCache.filter(e => !gone.has(e.id)); }
 }
 
+let _flushRunning = false;
 async function flushTodayToHistory() {
-  if (_migrating || _dbBusy) return;
+  if (_migrating || _dbBusy || _flushRunning) return;
+  _flushRunning = true;
+  try { await _flushTodayToHistory(); } finally { _flushRunning = false; }
+}
+async function _flushTodayToHistory() {
   const settings = await getSettings();
   const now = Date.now();
   const cutoff = now - settings.retentionDays * 86400000;
@@ -1130,7 +1136,31 @@ async function getAutoSaveInterval() {
   return r[AUTO_SAVE_KEY] ?? 0;
 }
 
+// ── Free the database page when the extension is not being used ──────────────
+// With "Stop database when idle" on: once no extension page (history tab, popup, side panel) is open and no merge /
+// import / export is running, close the hidden offscreen page that hosts SQLite. That ends its worker AND its renderer
+// process. The next search or merge recreates it (~1 s). Checked 30 s after any tab closes and on every 30 s tick;
+// it relies on live state (getContexts), so it survives the service worker being restarted in between.
+function dbTaskBusy() {
+  return !!(_flushRunning || _autoExportRunning || _ignoreCleanupActive || _migrating || _dbBusy || _importJobs.size);
+}
+let _releasing = false;
+async function maybeReleaseDb() {
+  if (_releasing) return;
+  _releasing = true;
+  try {
+    if (!(await getSettings()).dbIdleShutdown) return;
+    if (!(await _useSql()) || dbTaskBusy()) return;
+    const ui = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP', 'SIDE_PANEL'] });
+    if (ui.length) return;
+    if (dbTaskBusy()) return;
+    if (await EhSql.releaseIfIdle()) _entriesCache = null;
+  } catch (_) {} finally { _releasing = false; }
+}
+chrome.tabs.onRemoved.addListener(() => { chrome.alarms.create('eh_db_release', { delayInMinutes: 0.5 }); });
+
 chrome.alarms.onAlarm.addListener(async alarm => {
+  if (alarm.name === 'eh_db_release') { await maybeReleaseDb(); return; }
   if (alarm.name === 'eh_auto_export_check') {
     await checkAutoExport().catch(() => {});
     return;
@@ -1173,6 +1203,8 @@ chrome.alarms.onAlarm.addListener(async alarm => {
       if (win && win.focused) await doAutoSaveSession();
     } catch { /* no window */ }
   }
+
+  await maybeReleaseDb();      // last: it can take a second, and must never delay time tracking or the session save
 });
 
 // Downloads content by handing it to an open (or briefly-opened) history.html
@@ -3482,6 +3514,7 @@ async function handle(msg) {
       if (msg.settings.hasOwnProperty('toolbarIcon'))       applyToolbarIcon(next.toolbarIcon);
       if (msg.settings.hasOwnProperty('popupAsSidebar'))    applyPopupMode(next.popupAsSidebar === true);
       if (msg.settings.hasOwnProperty('contextMenuEnabled')) await ensureContextMenus();
+      if (msg.settings.hasOwnProperty('dbIdleShutdown') && await _useSql()) { try { await EhSql.setIdle(next.dbIdleShutdown === true); } catch (_) {} }
       return {success:true,settings:next};
     }
     case 'EXPORT_BEGIN': {

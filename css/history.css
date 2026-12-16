@@ -1935,3 +1935,26 @@ body.qb-cal .cal-sidebar-inner > :not(.qb-list) { flex-shrink: 0; }
 
 
 .qb-ghost { opacity: 0.4; }
+
+
+/* ── Bookmarks: Domains picker ─────────────────────────────────────────────── */
+.bm-dom-wrap { position: relative; flex-shrink: 0; }
+.bm-dom-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  width: 300px; max-width: 80vw; max-height: min(480px, 70vh);
+  flex-direction: column; gap: 6px; padding: 10px;
+  background: var(--surf1); border: 1.5px solid var(--border2); border-radius: var(--r);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.bm-dom-search { max-width: none; width: 100%; flex: none; }
+.bm-dom-count { font-size: 0.7rem; color: var(--text3); padding: 0 2px; }
+.bm-dom-list { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
+.bm-dom-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: none; border: 0; border-radius: 6px; padding: 6px 8px;
+  color: var(--text); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer;
+}
+.bm-dom-item:hover, .bm-dom-item:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
+.bm-dom-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-dom-n { color: var(--text3); font-size: 0.7rem; flex-shrink: 0; }
+.bm-dom-empty { padding: 10px 8px; font-size: 0.78rem; color: var(--text3); }

@@ -2684,7 +2684,7 @@ async function loadDevices() {
       nameEl.textContent = dev.deviceName || 'Unknown';
       const subEl = document.createElement('div');
       subEl.className   = 'dc-sub';
-      subEl.textContent = `${tabs.length} tab${tabs.length !== 1 ? 's' : ''}`;
+      subEl.textContent = `${tabs.length} ${tabs.length !== 1 ? tr('tabs',"tabs") : tr('tab','tab')}`;
       nameWrap.appendChild(nameEl);
       nameWrap.appendChild(subEl);
       headLeft.appendChild(nameWrap);
@@ -3063,6 +3063,7 @@ function bmRootChildren() {
 
 // Dragging state
 let _bmDragId = null; // chrome bookmark id being dragged
+let _bmResetPending = false;     // set by a domain filter (picker / right-click); the next typing resets search-in to "All fields"
 let _bmSelMode = false;           // bookmark multiselect active?
 let _bmSelected = new Set();      // selected bookmark ids
 let _bmFolderDragId = null;       // folder node id being dragged in tree
@@ -3817,7 +3818,86 @@ function _bmRefreshView() {
     });
   }
   if (modeSel) modeSel.addEventListener('change', () => {
+    _bmResetPending = false;
     if ((document.getElementById('bmSearch')?.value || '').trim()) _bmRefreshView();
+  });
+})();
+// ── Domains picker ───────────────────────────────────────────────────────────
+// "Domains" button (left of Select): a searchable list of every distinct domain in the bookmarks.
+// Clicking one does the same as the right-click "filter by domain": search-in = Domain, domain in the search box.
+(function setupBmDomainsPicker() {
+  const btn  = document.getElementById('bmDomBtn');
+  const pop  = document.getElementById('bmDomPop');
+  const inp  = document.getElementById('bmDomSearch');
+  const list = document.getElementById('bmDomList');
+  const cnt  = document.getElementById('bmDomCount');
+  if (!btn || !pop || !inp || !list) return;
+  const MAX_ROWS = 400;
+  let domains = [];                                   // [{d, n}] — most bookmarks first, then A–Z
+
+  function collect() {
+    const m = new Map();
+    for (const e of _bmFlat) if (e._domain) m.set(e._domain, (m.get(e._domain) || 0) + 1);
+    domains = [...m].map(([d, n]) => ({ d, n })).sort((a, b) => (b.n - a.n) || a.d.localeCompare(b.d));
+  }
+  function render() {
+    const q = inp.value.trim().toLowerCase();
+    const hits = q ? domains.filter(x => x.d.includes(q)) : domains;
+    cnt.textContent = hits.length === domains.length
+      ? `${fmtNum(domains.length)} ${tr('bm_domains_lower', 'domains')}`
+      : `${fmtNum(hits.length)} / ${fmtNum(domains.length)} ${tr('bm_domains_lower', 'domains')}`;
+    list.textContent = '';
+    if (!hits.length) {
+      const d = document.createElement('div'); d.className = 'bm-dom-empty'; d.textContent = tr('bm_no_domains', 'No matching domains');
+      list.appendChild(d); return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const x of hits.slice(0, MAX_ROWS)) {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'bm-dom-item'; row.dataset.domain = x.d;
+      const name = document.createElement('span'); name.className = 'bm-dom-name'; name.textContent = x.d;
+      const num  = document.createElement('span'); num.className = 'bm-dom-n';    num.textContent = fmtNum(x.n);
+      row.append(name, num);
+      frag.appendChild(row);
+    }
+    if (hits.length > MAX_ROWS) {
+      const more = document.createElement('div'); more.className = 'bm-dom-empty';
+      more.textContent = `+ ${fmtNum(hits.length - MAX_ROWS)} — ${tr('bm_dom_refine', 'keep typing to narrow the list')}`;
+      frag.appendChild(more);
+    }
+    list.appendChild(frag);
+  }
+  function open() {
+    if (!_bmTree) return;
+    collect(); inp.value = ''; render();
+    pop.style.display = 'flex'; btn.classList.add('active'); btn.setAttribute('aria-expanded', 'true');
+    inp.focus();
+  }
+  function close() {
+    pop.style.display = 'none'; btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false');
+  }
+  function pick(domain) {
+    close();
+    const modeSel = document.getElementById('bmSearchMode');
+    _bmResetPending = true;
+    if (modeSel) modeSel.value = 'domain';
+    const si = document.getElementById('bmSearch');
+    if (si) si.value = domain;
+    document.getElementById('bmSearchClearBtn')?.classList.add('visible');
+    renderBookmarksWithFilter(domain);
+  }
+
+  btn.addEventListener('click', () => { pop.style.display === 'none' ? open() : close(); });
+  inp.addEventListener('input', render);
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter')  { const f = list.querySelector('.bm-dom-item'); if (f) pick(f.dataset.domain); }
+    if (ev.key === 'Escape') { close(); btn.focus(); }
+  });
+  list.addEventListener('click', ev => {
+    const it = ev.target.closest('.bm-dom-item'); if (it) pick(it.dataset.domain);
+  });
+  document.addEventListener('mousedown', ev => {
+    if (pop.style.display !== 'none' && !ev.target.closest('#bmDomWrap')) close();
   });
 })();
 // ── Resizable folder pane ────────────────────────────────────────────────────
@@ -4291,6 +4371,8 @@ function populateSettings(s) {
   applyTimeTrackingState(s.timeTrackingEnabled !== false);
   const syncIntervalInput = document.getElementById('syncIntervalInput');
   if (syncIntervalInput) syncIntervalInput.value = typeof s.syncInterval === 'number' ? s.syncInterval : 30;
+  const dbIdleTgl = document.getElementById('dbIdleShutdownToggle');
+  if (dbIdleTgl) dbIdleTgl.checked = s.dbIdleShutdown === true;
 
   // Auto-store idle tabs
   const autoStoreTgl = document.getElementById('autoStoreToggle');
@@ -4506,6 +4588,7 @@ async function saveSettings() {
         autoExportWebDavPassword,
         timeTrackingEnabled: document.getElementById('timeTrackingToggle')?.checked !== false,
         syncInterval: Math.max(1, Math.min(1440, parseInt(document.getElementById('syncIntervalInput')?.value || '30') || 30)),
+        dbIdleShutdown: document.getElementById('dbIdleShutdownToggle')?.checked === true,
         autoStoreEnabled: document.getElementById('autoStoreToggle')?.checked === true,
         autoStoreHours: Math.max(1, Math.min(168, parseInt(document.getElementById('autoStoreHoursInput')?.value || '6') || 6))
       } 
@@ -5559,13 +5642,9 @@ document.getElementById('ctx-more-domain').addEventListener('click', () => {
   const domain = tryDomain(_ctxEntry?.url || '');
   hideCtxMenu();
   if (!domain) return;
-  // Search the whole history (all dates) by domain, from the History panel
-  switchPanel('history');
-  const modeSel = document.getElementById('searchMode');
-  if (modeSel) modeSel.value = 'domain';
-  const si = document.getElementById('searchInput');
-  if (si) { si.value = domain; document.getElementById('searchClearBtn')?.classList.add('visible'); }
-  activateDatePill('all');
+  // Search the whole history (all dates) by domain, from the History panel.
+  // Same path as a quick-bar icon click, so typing afterwards resets the filter to "All fields".
+  qbFilterByDomain(domain);
 });
 document.getElementById('ctx-ignore-domain').addEventListener('click', async () => {
   const domain = tryDomain(_ctxEntry?.url || '');
@@ -5621,6 +5700,7 @@ document.getElementById('ctx-filter-domain').addEventListener('click', () => {
   hideCtxMenu();
   if (!domain) return;
   const modeSel = document.getElementById('bmSearchMode');
+  _bmResetPending = true;
   if (modeSel) modeSel.value = 'domain';
   const si = document.getElementById('bmSearch');
   if (si) si.value = domain;
@@ -6147,10 +6227,23 @@ function rmActivateDatePill(key, silent) {
 }
 
 // ── Filter + render ──────────────────────────────────────────────────────────
+// Filtering a big file blocks the main thread, so on large files show "Filtering…" first, let the browser
+// paint it, then run the real work. Repeated calls before it runs collapse into one.
+let _rmFilterTok = 0;
 function rmDoFilter() {
-  const q     = _rmSearchVal.trim().toLowerCase();
+  const tok = ++_rmFilterTok;
+  if (_rmEntries.length < 20000) { rmDoFilterNow(); return; }
+  const area = rmListArea();
+  if (area) area.innerHTML = `<div class="state-msg"><span class="state-msg-icon">⏳</span>${esc(tr('filtering', 'Filtering…'))}</div>`;
+  requestAnimationFrame(() => setTimeout(() => { if (tok === _rmFilterTok) rmDoFilterNow(); }, 0));
+}
+function rmDoFilterNow() {
+  const qRaw  = _rmSearchVal.trim();
+  const q     = qRaw.toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const mode  = (document.getElementById('rmSearchMode')?.value) || 'all';
+  const expr  = !!(window.EhExpr && window.EhExpr.on());      // Expression mode: whole words + "*" wildcards (right-click the box)
+  const qfMatch = (window.QuickFilters && window.QuickFilters.rmMatcher && window.QuickFilters.rmMatcher()) || null;
 
   // Date range from picker inputs (only used when no pill date is active)
   const fromVal = document.getElementById('rmDateFrom')?.value;
@@ -6170,8 +6263,13 @@ function rmDoFilter() {
     const end   = fromTs ? firstIdx(e => e.visitTime <  fromTs) : _rmEntries.length;
     base = _rmEntries.slice(start, Math.max(start, end));
   }
+  if (qfMatch) base = base.filter(qfMatch);                    // quick filter first (cheap to drop most rows)
   _rmFiltered = !words.length ? base : base.filter(e => {
     const dom = e.domain || tryDomain(e.url);
+    if (expr) {
+      return window.EhExpr.test(qRaw, mode === 'title' ? (e.title || '') : mode === 'url' ? String(e.url || '') : mode === 'domain' ? dom
+                                       : ((e.url || '') + ' ' + (e.title || '') + ' ' + dom));
+    }
     let hay;
     if      (mode === 'title')  hay = (e.title || '').toLowerCase();
     else if (mode === 'url')    hay = (e.url   || '').toLowerCase();
@@ -6262,6 +6360,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const f = ev.dataTransfer.files[0];
     if (f) rmLoadFile(f);
   });
+
+  // Right-click the search box → Expression mode on/off (same as History)
+  if (window.EhExpr) window.EhExpr.attach(document.getElementById('rmSearchInput'), () => { if (_rmEntries.length) rmDoFilter(); });
 
   // Search input
   let _rmTimer = null;
@@ -7596,6 +7697,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   let _bmSearchTimer = null;
   document.getElementById('bmSearch')?.addEventListener('input', ev => {
     document.getElementById('bmSearchClearBtn')?.classList.toggle('visible', ev.target.value.length > 0);
+    if (_bmResetPending) {
+      _bmResetPending = false;
+      const ms = document.getElementById('bmSearchMode');
+      if (ms && ms.value === 'domain') ms.value = 'all';
+    }
     clearTimeout(_bmSearchTimer);
     _bmSearchTimer = setTimeout(() => renderBookmarksWithFilter(ev.target.value), 150);
   });

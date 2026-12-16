@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Extended History",
-  "version": "4.3.4",
+  "version": "4.3.5",
   "default_locale": "en",
-  "description": "Unlimited history retention, session management, time tracking, bookmarks, multi-device.",
+  "description": "Unlimited history retention, session management and time tracking",
   "permissions": [
     "activeTab",
     "alarms",
