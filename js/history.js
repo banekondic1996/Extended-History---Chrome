@@ -577,7 +577,7 @@ function appendPage() {
     // Click to open
     row.addEventListener('click', ev => {
       if (ev.target.classList.contains('entry-check') || ev.target.classList.contains('e-del-btn')) return;
-      if (selMode) { handleCheckClick(e.id); return; }
+      if (selMode || ev.shiftKey) { handleCheckClick(e.id); return; }
       window.open(e.url, '_blank');
     });
     // Checkbox
@@ -1624,7 +1624,7 @@ function setupSelActions() {
   setupDragSelect();
 }
 
-// Press on a row and drag up/down to select a whole run of rows. Starting on an already selected one un-selects the
+// Hold Shift, press on a row and drag up/down to select a whole run of rows. Starting on an already selected one un-selects the
 // run instead; whatever was selected before the drag stays selected. Used by the history list and the bookmark list.
 //   canStart(ev)  → index of the row a drag may start on, or -1        indexAt(x, y) → row index under that point, or -1
 //   idAt(index)   → row id                                            changed()     → redraw after `selected` changed
@@ -1703,12 +1703,10 @@ function setupDragSelect() {
   area.addEventListener('dragstart', ev => ev.preventDefault());   // no dragging of favicons / text out of the list
   ehDragSelect({
     area, selected,
-    canStart: (ev) => {
+     canStart: (ev) => {
       const row = ev.target.closest('.entry');
-      if (!row || ev.target.closest('.e-del-btn')) return -1;
-      const onCheck = !!ev.target.closest('.entry-check');
-      if (ev.pointerType === 'touch' && !onCheck) return -1;     // a finger on the row scrolls the list
-      if (onCheck) ev.preventDefault();
+      if (!ev.shiftKey || !row || ev.target.closest('.e-del-btn')) return -1;
+      ev.preventDefault();
       return rows().indexOf(row);
     },
     indexAt: (x, y) => { const row = document.elementFromPoint(x, y)?.closest('.entry'); return row ? rows().indexOf(row) : -1; },
@@ -3771,7 +3769,7 @@ function _bmSetupList() {
   // Decided at press time: a drag that is selecting rows must not turn into a move once its first row gets selected
   pane.addEventListener('pointerdown', ev => {
     const row = ev.target.closest('.bm-item');
-    _bmPressMoves = !!row && _bmSelected.has(row.dataset.bmId) && !ev.target.closest('.bm-item-check');
+    _bmPressMoves = !!row && !ev.shiftKey && _bmSelected.has(row.dataset.bmId) && !ev.target.closest('.bm-item-check');
   });
   // Row index from the pointer position (rows are virtualized, so count by height rather than by DOM nodes)
   const indexAt = (x, y) => {
@@ -3783,10 +3781,8 @@ function _bmSetupList() {
     area: pane, selected: _bmSelected, indexAt,
     canStart: (ev) => {
       const row = ev.target.closest('.bm-item');
-      if (!_bmSelMode || !row) return -1;
-      const onCheck = !!ev.target.closest('.bm-item-check');
-      if (!onCheck && (ev.pointerType === 'touch' || _bmSelected.has(row.dataset.bmId))) return -1;   // selected row: drag = move
-      if (onCheck) ev.preventDefault();
+      if (!ev.shiftKey || !_bmSelMode || !row) return -1;   // without Shift, dragging a selected row moves it
+      ev.preventDefault();
       return indexAt(ev.clientX, ev.clientY);
     },
     idAt: (i) => _bmItems[i]?.id,
