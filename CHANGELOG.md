@@ -252,6 +252,14 @@ Fixed/changed in version 4.3.5:
 -Devices tab translation fixes
 -Memory usage optimization
 
+Fixed/changed in version 4.3.6:
+-Added hold and drag mouse to multi select/deselect history items (firefox user request) (Super fan and easy to select now.)
+-Added hold and drag mouse to multi select bookmark item while already in selection mode (only select)
+-Changed right click of 'Recent history' inside popup to sort from oldest to newest the last 24h of history.
+-Fixed CSS navigation padding, cause some users didn't see "More" button inside navigation (firefox user feedback)
+-Fixed some search issues and added lazy mode for search
+-Updated tutorial
+
 </pre>
 
 
