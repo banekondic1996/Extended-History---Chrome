@@ -648,7 +648,7 @@ function getFilters() {
     if (fv) fromTs = new Date(fv).getTime();
     if (tv) toTs   = new Date(tv + 'T23:59:59').getTime();
   }
-  return { query: q, mode, startDate: fromTs, endDate: toTs, expr: !!(window.EhExpr && window.EhExpr.on()) };
+  return { query: q, mode, startDate: fromTs, endDate: toTs, expr: !!(window.EhExpr && window.EhExpr.on()), lazy: !!(window.EhExpr && window.EhExpr.lazy()) };
 }
 
 // NOTE: date/search switching is fast because background.js now keeps history
@@ -660,7 +660,7 @@ function getFilters() {
 const EH_CID = Math.random().toString(36).slice(2);
 let _searchGen = 0;
 async function doSearch() {
-  const { query, mode, startDate, endDate, expr } = getFilters();
+  const { query, mode, startDate, endDate, expr, lazy } = getFilters();
   const gen = ++_searchGen;
   selected.clear(); selMode = false; updateSelBar();
 
@@ -671,7 +671,7 @@ async function doSearch() {
     // scanning as soon as it has that many matches — then the rest of the list is appended behind it.
     const FIRST = 600, MAX = 20000, STEP = 4000;
     const qf = (window.QuickFilters && window.QuickFilters.activePatterns && window.QuickFilters.activePatterns()) || null;   // applied by the database over the whole history
-    const r = await sendLong('SEARCH', { query, mode, startDate, endDate, limit: FIRST, qf, expr, noTotal: true, cid: EH_CID, token: gen });
+    const r = await sendLong('SEARCH', { query, mode, startDate, endDate, limit: FIRST, qf, expr, lazy, noTotal: true, cid: EH_CID, token: gen });
     if (gen !== _searchGen || r.cancelled) return;      // a newer search (next keystroke) replaced this one
     const oldestFirst = dateOldestFirst && !!filterDate;   // right-clicked day: oldest on top
     allResults = applyQuickFilterEntries(r.entries);
@@ -682,7 +682,7 @@ async function doSearch() {
       // between steps instead of finishing a huge superseded query first — that is what made typing slow down.
       let offset = FIRST;
       while (offset < MAX) {
-        const r2 = await sendLong('SEARCH', { query, mode, startDate, endDate, offset, limit: Math.min(STEP, MAX - offset), qf, expr, noTotal: true, cid: EH_CID, token: gen });
+        const r2 = await sendLong('SEARCH', { query, mode, startDate, endDate, offset, limit: Math.min(STEP, MAX - offset), qf, expr, lazy, noTotal: true, cid: EH_CID, token: gen });
         if (gen !== _searchGen || r2.cancelled) return;
         const had = allResults.length;
         allResults = allResults.concat(applyQuickFilterEntries(r2.entries));
@@ -1557,7 +1557,7 @@ function setupToolbar() {
 let _ehExportSeq = 0;
 async function exportMatching() {
   const btn = document.getElementById('exportResultsBtn');
-  const { query, mode, startDate, endDate, expr } = getFilters();
+  const { query, mode, startDate, endDate, expr, lazy } = getFilters();
   const qf = (window.QuickFilters && window.QuickFilters.activePatterns && window.QuickFilters.activePatterns()) || null;
   const orig = btn ? btn.textContent : '';
   if (btn) btn.disabled = true;
@@ -1574,7 +1574,7 @@ async function exportMatching() {
     let expTok = 0;
     for (let offset = 0; ; ) {
       if (btn) btn.textContent = '⬇ ' + fmtNum(n);
-      const r = await sendLong('SEARCH', { query, mode, startDate, endDate, offset, limit: STEP, qf, expr, noTotal: true, cid: expCid, token: ++expTok });
+      const r = await sendLong('SEARCH', { query, mode, startDate, endDate, offset, limit: STEP, qf, expr, lazy, noTotal: true, cid: expCid, token: ++expTok });
       if (r.cancelled) throw new Error(tr('export_interrupted', 'Export was interrupted — please try again'));
       const list = applyQuickFilterEntries(r.entries || []);
       for (const e of list) add(e);
@@ -1620,6 +1620,101 @@ function setupSelActions() {
   });
 
   document.getElementById('selDelBtn').addEventListener('click', () => deleteIds([...selected]));
+
+  setupDragSelect();
+}
+
+// Press on a row and drag up/down to select a whole run of rows. Starting on an already selected one un-selects the
+// run instead; whatever was selected before the drag stays selected. Used by the history list and the bookmark list.
+//   canStart(ev)  → index of the row a drag may start on, or -1        indexAt(x, y) → row index under that point, or -1
+//   idAt(index)   → row id                                            changed()     → redraw after `selected` changed
+function ehDragSelect({ area, selected, canStart, indexAt, idAt, changed }) {
+  let drag = null;
+
+  const apply = () => {
+    const box = area.getBoundingClientRect();
+    const to = indexAt(drag.x, Math.min(Math.max(drag.y, box.top + 1), box.bottom - 1));
+    if (to < 0) return;                                // over a day header or a gap: keep the last range
+    if (idAt(drag.from) !== drag.anchor) { stop(); return; }   // the list was rebuilt under the pointer
+    if (!drag.moved && to === drag.from && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;   // still a plain click
+    drag.moved = true;
+    selected.clear();
+    drag.base.forEach(id => selected.add(id));         // dragging back up shrinks the range again
+    for (let i = Math.min(drag.from, to); i <= Math.max(drag.from, to); i++) {
+      if (drag.add) selected.add(idAt(i)); else selected.delete(idAt(i));
+    }
+    const topBefore = area.getBoundingClientRect().top;
+    changed();
+    // A selection bar showing/hiding moves the list: scroll by the same amount so rows stay under the pointer
+    area.scrollBy({ top: area.getBoundingClientRect().top - topBefore, behavior: 'instant' });
+  };
+
+  // Scroll the list while the pointer is held near (or past) its top or bottom edge
+  const autoScroll = () => {
+    if (!drag) return;
+    const box = area.getBoundingClientRect(), EDGE = 48;
+    const over = drag.y < box.top + EDGE ? drag.y - (box.top + EDGE)
+               : drag.y > box.bottom - EDGE ? drag.y - (box.bottom - EDGE) : 0;
+    if (over && (drag.y - drag.startY) * over > 0 && Math.abs(drag.y - drag.startY) > 6) {   // only in the direction of the drag
+      area.scrollBy({ top: Math.sign(over) * Math.min(24, 2 + Math.abs(over) / 3), behavior: 'instant' });
+      apply();
+    }
+    drag.raf = requestAnimationFrame(autoScroll);
+  };
+
+  const move = (ev) => {
+    if (!(ev.buttons & 1)) { stop(); return; }         // released outside the window
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    apply();
+  };
+
+  function stop() {
+    if (!drag) return;
+    cancelAnimationFrame(drag.raf);
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', stop);
+    document.removeEventListener('pointercancel', stop);
+    if (drag.moved) {                                   // swallow the click that may follow, so it doesn't open or toggle a row
+      const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
+      window.addEventListener('click', swallow, true);
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+    }
+    drag = null;
+  }
+
+  area.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    stop();
+    const from = canStart(ev);
+    if (from < 0) return;
+    const id = idAt(from);
+    drag = { from, anchor: id, base: new Set(selected), add: !selected.has(id), moved: false,
+             x: ev.clientX, y: ev.clientY, startX: ev.clientX, startY: ev.clientY, raf: 0 };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', stop);
+    document.addEventListener('pointercancel', stop);
+    drag.raf = requestAnimationFrame(autoScroll);
+  });
+}
+
+function setupDragSelect() {
+  const area = listArea();
+  const rows = () => [...area.querySelectorAll('.entry')];
+  area.addEventListener('dragstart', ev => ev.preventDefault());   // no dragging of favicons / text out of the list
+  ehDragSelect({
+    area, selected,
+    canStart: (ev) => {
+      const row = ev.target.closest('.entry');
+      if (!row || ev.target.closest('.e-del-btn')) return -1;
+      const onCheck = !!ev.target.closest('.entry-check');
+      if (ev.pointerType === 'touch' && !onCheck) return -1;     // a finger on the row scrolls the list
+      if (onCheck) ev.preventDefault();
+      return rows().indexOf(row);
+    },
+    indexAt: (x, y) => { const row = document.elementFromPoint(x, y)?.closest('.entry'); return row ? rows().indexOf(row) : -1; },
+    idAt: (i) => rows()[i]?.dataset.id,
+    changed: () => { selMode = selected.size > 0; updateSelBar(); rerenderVisible(); },
+  });
 }
 
 function handleCheckClick(id) {
@@ -3065,7 +3160,9 @@ function bmRootChildren() {
 }
 
 // Dragging state
-let _bmDragId = null; // browser bookmark id being dragged
+let _bmDragId = null; // chrome bookmark id being dragged
+let _bmDragIds = null;           // select mode: all selected ids being dragged together
+let _bmResetPending = false;     // set by a domain filter (picker / right-click); the next typing resets search-in to "All fields"
 let _bmSelMode = false;           // bookmark multiselect active?
 let _bmSelected = new Set();      // selected bookmark ids
 let _bmFolderDragId = null;       // folder node id being dragged in tree
@@ -3190,6 +3287,13 @@ function _bmSetupTreeDnD() {
 
     // ── Bookmark-item drag ───────────────────────────────────────────────────
     if (!_bmDragId || targetNode === undefined) return;
+    if (_bmDragIds) {                                   // several selected bookmarks dragged together
+      const ids = _bmDragIds;
+      _bmDragIds = null; _bmDragId = null;
+      if (targetNode) targetNode._expanded = true;
+      await _bmMoveMany(ids, targetNode ? targetNode.id : '1');
+      return;
+    }
     const dragId = _bmDragId;
     _bmDragId = null;
     const parentId = targetNode ? targetNode.id : '1';
@@ -3630,12 +3734,22 @@ function _bmSetupList() {
   pane.addEventListener('dragstart', ev => {
     const row = ev.target.closest && ev.target.closest('.bm-item');
     if (!row) return;
-    if (_bmSelMode) { ev.preventDefault(); return; }
     const id = row.dataset.bmId;
+    // Select mode: dragging a selected row moves the selection; dragging any other row selects (see below)
+    if (_bmSelMode && !_bmPressMoves) { ev.preventDefault(); return; }
     _bmDragId = id;
-    window._bmReorderSetDrag && window._bmReorderSetDrag(id);
+    _bmDragIds = _bmSelMode ? _bmItems.filter(n => _bmSelected.has(n.id)).map(n => n.id) : null;
+    if (!_bmDragIds) window._bmReorderSetDrag && window._bmReorderSetDrag(id);
     ev.dataTransfer.effectAllowed = 'move';
     ev.dataTransfer.setData('text/plain', id);
+    if (_bmDragIds) {                                  // show how many are being moved
+      const tag = document.createElement('div');
+      tag.className = 'bm-drag-count';
+      tag.textContent = `${_bmDragIds.length} ` + tr('selected', 'selected');
+      document.body.appendChild(tag);
+      ev.dataTransfer.setDragImage(tag, -12, -8);
+      setTimeout(() => tag.remove(), 0);
+    }
     setTimeout(() => {
       row.classList.add('bm-dragging');
       document.getElementById('panel-bookmarks')?.classList.add('bm-dragging-active');
@@ -3646,13 +3760,58 @@ function _bmSetupList() {
     const row = ev.target.closest && ev.target.closest('.bm-item');
     if (row) row.classList.remove('bm-dragging');
     _bmDragId = null;
+    _bmDragIds = null;
     window._bmReorderClearDrag && window._bmReorderClearDrag();
     document.getElementById('panel-bookmarks')?.classList.remove('bm-dragging-active');
     document.querySelectorAll('.bm-drop-target').forEach(el => el.classList.remove('bm-drop-target'));
     _bmVSchedule(); // release the pinned drag row if it is now off-screen
   });
+
+  // Select mode: drag over rows to select several at once
+  // Decided at press time: a drag that is selecting rows must not turn into a move once its first row gets selected
+  pane.addEventListener('pointerdown', ev => {
+    const row = ev.target.closest('.bm-item');
+    _bmPressMoves = !!row && _bmSelected.has(row.dataset.bmId) && !ev.target.closest('.bm-item-check');
+  });
+  // Row index from the pointer position (rows are virtualized, so count by height rather than by DOM nodes)
+  const indexAt = (x, y) => {
+    if (!_bmSizer || !_bmItems.length) return -1;
+    const i = Math.floor((y - _bmSizer.getBoundingClientRect().top) / _bmRowH);
+    return Math.min(_bmItems.length - 1, Math.max(0, i));
+  };
+  ehDragSelect({
+    area: pane, selected: _bmSelected, indexAt,
+    canStart: (ev) => {
+      const row = ev.target.closest('.bm-item');
+      if (!_bmSelMode || !row) return -1;
+      const onCheck = !!ev.target.closest('.bm-item-check');
+      if (!onCheck && (ev.pointerType === 'touch' || _bmSelected.has(row.dataset.bmId))) return -1;   // selected row: drag = move
+      if (onCheck) ev.preventDefault();
+      return indexAt(ev.clientX, ev.clientY);
+    },
+    idAt: (i) => _bmItems[i]?.id,
+    changed: () => {
+      pane.querySelectorAll('.bm-item').forEach(r => r.classList.toggle('bm-checked', _bmSelected.has(r.dataset.bmId)));
+      _updateBmSelBar();
+    },
+  });
 }
+let _bmPressMoves = false;       // press started on an already selected row (not its checkbox): dragging moves
 _bmSetupList();
+
+// Move several bookmarks (kept in their on-screen order) into one folder
+async function _bmMoveMany(ids, parentId) {
+  const todo = ids.filter(id => _bmNodeMap.get(id)?.parentId !== parentId);   // already there: leave in place
+  let failed = 0;
+  for (const id of todo) {
+    const r = await send('MOVE_BOOKMARK', { id, parentId });
+    if (r?.error) failed++;
+  }
+  _exitBmSelMode();
+  const n = todo.length - failed;
+  toast(failed ? `Moved with ${failed} error(s)` : `Moved ${n} bookmark${n === 1 ? '' : 's'}`, failed ? 'err' : 'ok');
+  await reloadBookmarksKeepState(false);
+}
 
 // ── In-list reordering ───────────────────────────────────────────────────────
 // Only meaningful when viewing a single folder's own contents in their real
@@ -3820,7 +3979,86 @@ function _bmRefreshView() {
     });
   }
   if (modeSel) modeSel.addEventListener('change', () => {
+    _bmResetPending = false;
     if ((document.getElementById('bmSearch')?.value || '').trim()) _bmRefreshView();
+  });
+})();
+// ── Domains picker ───────────────────────────────────────────────────────────
+// "Domains" button (left of Select): a searchable list of every distinct domain in the bookmarks.
+// Clicking one does the same as the right-click "filter by domain": search-in = Domain, domain in the search box.
+(function setupBmDomainsPicker() {
+  const btn  = document.getElementById('bmDomBtn');
+  const pop  = document.getElementById('bmDomPop');
+  const inp  = document.getElementById('bmDomSearch');
+  const list = document.getElementById('bmDomList');
+  const cnt  = document.getElementById('bmDomCount');
+  if (!btn || !pop || !inp || !list) return;
+  const MAX_ROWS = 400;
+  let domains = [];                                   // [{d, n}] — most bookmarks first, then A–Z
+
+  function collect() {
+    const m = new Map();
+    for (const e of _bmFlat) if (e._domain) m.set(e._domain, (m.get(e._domain) || 0) + 1);
+    domains = [...m].map(([d, n]) => ({ d, n })).sort((a, b) => (b.n - a.n) || a.d.localeCompare(b.d));
+  }
+  function render() {
+    const q = inp.value.trim().toLowerCase();
+    const hits = q ? domains.filter(x => x.d.includes(q)) : domains;
+    cnt.textContent = hits.length === domains.length
+      ? `${fmtNum(domains.length)} ${tr('bm_domains_lower', 'domains')}`
+      : `${fmtNum(hits.length)} / ${fmtNum(domains.length)} ${tr('bm_domains_lower', 'domains')}`;
+    list.textContent = '';
+    if (!hits.length) {
+      const d = document.createElement('div'); d.className = 'bm-dom-empty'; d.textContent = tr('bm_no_domains', 'No matching domains');
+      list.appendChild(d); return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const x of hits.slice(0, MAX_ROWS)) {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'bm-dom-item'; row.dataset.domain = x.d;
+      const name = document.createElement('span'); name.className = 'bm-dom-name'; name.textContent = x.d;
+      const num  = document.createElement('span'); num.className = 'bm-dom-n';    num.textContent = fmtNum(x.n);
+      row.append(name, num);
+      frag.appendChild(row);
+    }
+    if (hits.length > MAX_ROWS) {
+      const more = document.createElement('div'); more.className = 'bm-dom-empty';
+      more.textContent = `+ ${fmtNum(hits.length - MAX_ROWS)} — ${tr('bm_dom_refine', 'keep typing to narrow the list')}`;
+      frag.appendChild(more);
+    }
+    list.appendChild(frag);
+  }
+  function open() {
+    if (!_bmTree) return;
+    collect(); inp.value = ''; render();
+    pop.style.display = 'flex'; btn.classList.add('active'); btn.setAttribute('aria-expanded', 'true');
+    inp.focus();
+  }
+  function close() {
+    pop.style.display = 'none'; btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false');
+  }
+  function pick(domain) {
+    close();
+    const modeSel = document.getElementById('bmSearchMode');
+    _bmResetPending = true;
+    if (modeSel) modeSel.value = 'domain';
+    const si = document.getElementById('bmSearch');
+    if (si) si.value = domain;
+    document.getElementById('bmSearchClearBtn')?.classList.add('visible');
+    renderBookmarksWithFilter(domain);
+  }
+
+  btn.addEventListener('click', () => { pop.style.display === 'none' ? open() : close(); });
+  inp.addEventListener('input', render);
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter')  { const f = list.querySelector('.bm-dom-item'); if (f) pick(f.dataset.domain); }
+    if (ev.key === 'Escape') { close(); btn.focus(); }
+  });
+  list.addEventListener('click', ev => {
+    const it = ev.target.closest('.bm-dom-item'); if (it) pick(it.dataset.domain);
+  });
+  document.addEventListener('mousedown', ev => {
+    if (pop.style.display !== 'none' && !ev.target.closest('#bmDomWrap')) close();
   });
 })();
 // ── Resizable folder pane ────────────────────────────────────────────────────
@@ -5470,6 +5708,9 @@ wireQuickBar();
 let _ctxEntry = null;
 let _ctxSource = 'history'; // 'history' | 'readingmode'
 
+let _ctxMulti = null;   // the selected entries the open context menu applies to (null = just _ctxEntry)
+const _ctxUrls = () => (_ctxMulti || [_ctxEntry]).map(e => e?.url).filter(Boolean);
+
 function showCtxMenu(x, y, entry, source) {
   _ctxEntry = entry;
   _ctxSource = source || 'history';
@@ -5497,8 +5738,22 @@ function showCtxMenu(x, y, entry, source) {
   if (bmRename)     bmRename.style.display     = hasBmId ? '' : 'none';
   if (bmFilter)     bmFilter.style.display     = hasBmId ? '' : 'none';
   if (bmRemoveSep)  bmRemoveSep.style.display  = hasBmId ? '' : 'none';
+  // Right-click on one of several selected history rows: the menu acts on the whole selection (list order),
+  // so the entries that only make sense for a single item are hidden.
+  _ctxMulti = (_ctxSource === 'history' && !hasBmId && selected.size > 1 && selected.has(entry.id))
+    ? allResults.filter(x => selected.has(x.id)) : null;
+  const multi = !!_ctxMulti;
+  if (multi) [jumpEl, jumpDtEl, jumpSep].forEach(el => { if (el) el.style.display = 'none'; });
+  for (const id of ['ctx-more-domain', 'ctx-ignore-domain', 'ctx-copy-url', 'ctx-copy-title']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = multi ? 'none' : '';
+  }
+  // the two unnamed separators: don't leave them doubled when the items between them are hidden
+  const [domainSep, copySep] = menu.querySelectorAll('.ctx-sep:not([id])');
+  if (domainSep) domainSep.style.display = multi && qbItem?.style.display === 'none' ? 'none' : '';
+  if (copySep)   copySep.style.display   = multi ? 'none' : '';
   menu.style.display = 'block';
-  const mw = 210, mh = 370;
+  const mw = 210, mh = multi ? menu.offsetHeight : 370;
   menu.style.left = Math.min(x, window.innerWidth  - mw - 6) + 'px';
   menu.style.top  = Math.min(y, window.innerHeight - mh - 6) + 'px';
 }
@@ -5511,8 +5766,12 @@ document.addEventListener('click', hideCtxMenu);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideCtxMenu(); });
 
 document.getElementById('ctx-open-tab').addEventListener('click', () => {
-  if (_ctxEntry?.url) browser.tabs.create({ url: _ctxEntry.url, active: false }); hideCtxMenu();
+  const urls = _ctxUrls();
+  hideCtxMenu();
+  if (urls.length > 15 && !confirm(`Open ${urls.length} tabs?`)) return;
+  for (const url of urls) browser.tabs.create({ url, active: false });
 });
+
 document.getElementById('ctx-jump-to-date').addEventListener('click', () => {
   if (!_ctxEntry?.visitTime) { hideCtxMenu(); return; }
   const dateKey = new Date(_ctxEntry.visitTime).toLocaleDateString('en-CA');
@@ -5567,13 +5826,9 @@ document.getElementById('ctx-more-domain').addEventListener('click', () => {
   const domain = tryDomain(_ctxEntry?.url || '');
   hideCtxMenu();
   if (!domain) return;
-  // Search the whole history (all dates) by domain, from the History panel
-  switchPanel('history');
-  const modeSel = document.getElementById('searchMode');
-  if (modeSel) modeSel.value = 'domain';
-  const si = document.getElementById('searchInput');
-  if (si) { si.value = domain; document.getElementById('searchClearBtn')?.classList.add('visible'); }
-  activateDatePill('all');
+  // Search the whole history (all dates) by domain, from the History panel.
+  // Same path as a quick-bar icon click, so typing afterwards resets the filter to "All fields".
+  qbFilterByDomain(domain);
 });
 document.getElementById('ctx-ignore-domain').addEventListener('click', async () => {
   const domain = tryDomain(_ctxEntry?.url || '');
@@ -5606,7 +5861,9 @@ document.getElementById('ctx-copy-title').addEventListener('click', () => {
   if (t) navigator.clipboard.writeText(t).then(() => toast('Copied', 'ok')); hideCtxMenu();
 });
 document.getElementById('ctx-delete').addEventListener('click', () => {
-  if (_ctxEntry?.id) deleteSingle(_ctxEntry.id); hideCtxMenu();
+  if (_ctxMulti) deleteIds(_ctxMulti.map(e => e.id));
+  else if (_ctxEntry?.id) deleteSingle(_ctxEntry.id);
+  hideCtxMenu();
 });
 document.getElementById('ctx-rename-bookmark').addEventListener('click', async () => {
   const entry = _ctxEntry;          // hideCtxMenu() clears _ctxEntry, so grab it first
@@ -5629,6 +5886,7 @@ document.getElementById('ctx-filter-domain').addEventListener('click', () => {
   hideCtxMenu();
   if (!domain) return;
   const modeSel = document.getElementById('bmSearchMode');
+  _bmResetPending = true;
   if (modeSel) modeSel.value = 'domain';
   const si = document.getElementById('bmSearch');
   if (si) si.value = domain;
@@ -6155,10 +6413,23 @@ function rmActivateDatePill(key, silent) {
 }
 
 // ── Filter + render ──────────────────────────────────────────────────────────
+// Filtering a big file blocks the main thread, so on large files show "Filtering…" first, let the browser
+// paint it, then run the real work. Repeated calls before it runs collapse into one.
+let _rmFilterTok = 0;
 function rmDoFilter() {
-  const q     = _rmSearchVal.trim().toLowerCase();
+  const tok = ++_rmFilterTok;
+  if (_rmEntries.length < 20000) { rmDoFilterNow(); return; }
+  const area = rmListArea();
+  if (area) area.innerHTML = `<div class="state-msg"><span class="state-msg-icon">⏳</span>${esc(tr('filtering', 'Filtering…'))}</div>`;
+  requestAnimationFrame(() => setTimeout(() => { if (tok === _rmFilterTok) rmDoFilterNow(); }, 0));
+}
+function rmDoFilterNow() {
+  const qRaw  = _rmSearchVal.trim();
+  const q     = qRaw.toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const mode  = (document.getElementById('rmSearchMode')?.value) || 'all';
+  const expr  = !!(window.EhExpr && window.EhExpr.on());      // Expression mode: whole words + "*" wildcards (right-click the box)
+  const qfMatch = (window.QuickFilters && window.QuickFilters.rmMatcher && window.QuickFilters.rmMatcher()) || null;
 
   // Date range from picker inputs (only used when no pill date is active)
   const fromVal = document.getElementById('rmDateFrom')?.value;
@@ -6178,14 +6449,16 @@ function rmDoFilter() {
     const end   = fromTs ? firstIdx(e => e.visitTime <  fromTs) : _rmEntries.length;
     base = _rmEntries.slice(start, Math.max(start, end));
   }
+  if (qfMatch) base = base.filter(qfMatch);                    // quick filter first (cheap to drop most rows)
   _rmFiltered = !words.length ? base : base.filter(e => {
     const dom = e.domain || tryDomain(e.url);
-    let hay;
-    if      (mode === 'title')  hay = (e.title || '').toLowerCase();
-    else if (mode === 'url')    hay = (e.url   || '').toLowerCase();
-    else if (mode === 'domain') hay = dom.toLowerCase();
-    else                        hay = [e.url, e.title||'', dom].join(' ').toLowerCase();
-    return words.every(w => hay.includes(w));
+    if (expr) {
+      return window.EhExpr.test(qRaw, mode === 'title' ? (e.title || '') : mode === 'url' ? String(e.url || '') : mode === 'domain' ? dom
+                                       : ((e.url || '') + ' ' + (e.title || '') + ' ' + dom));
+    }
+    const hay = mode === 'title' ? (e.title || '') : mode === 'url' ? String(e.url || '') : mode === 'domain' ? dom
+              : [e.url, e.title || '', dom].join(' ');
+    return window.EhExpr ? window.EhExpr.match(qRaw, hay) : words.every(w => hay.toLowerCase().includes(w));
   });
 
   _rmVsOffset = 0; _rmVsLoading = false;
@@ -6270,6 +6543,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const f = ev.dataTransfer.files[0];
     if (f) rmLoadFile(f);
   });
+
+  // Right-click the search box → Expression mode on/off (same as History)
+  if (window.EhExpr) window.EhExpr.attach(document.getElementById('rmSearchInput'), () => { if (_rmEntries.length) rmDoFilter(); });
 
   // Search input
   let _rmTimer = null;
@@ -6669,7 +6945,7 @@ function switchPanel(name, skipGuard) {
   if (name === 'timespent') loadTimeSpent(curTimeDays || 15);
   if (name === 'devices')    { loadDevices(); wireDeviceSearch(); }
   if (name === 'sessions')   loadSessions();
-  if (name === 'tabstorage') loadTabStorage();
+  if (name === 'tabstorage') { loadTabStorage(); wireTabStorageSearch(); }
   if (name === 'bookmarks') loadBookmarks();
    if (name === 'mostvisited') loadMostVisited();
   if (name === 'quickfilters') { if (window.QuickFilters) window.QuickFilters.loadPanel(); }
@@ -7603,6 +7879,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   let _bmSearchTimer = null;
   document.getElementById('bmSearch')?.addEventListener('input', ev => {
     document.getElementById('bmSearchClearBtn')?.classList.toggle('visible', ev.target.value.length > 0);
+    if (_bmResetPending) {
+      _bmResetPending = false;
+      const ms = document.getElementById('bmSearchMode');
+      if (ms && ms.value === 'domain') ms.value = 'all';
+    }
     clearTimeout(_bmSearchTimer);
     _bmSearchTimer = setTimeout(() => renderBookmarksWithFilter(ev.target.value), 150);
   });

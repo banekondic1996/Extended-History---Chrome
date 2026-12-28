@@ -96,38 +96,75 @@
 
 
 /**
- * EhExpr — "Expression mode" for the search box, switched on/off from the box's right-click menu.
+ * EhExpr — the search box modes, switched from the box's right-click menu (only one can be on at a time).
+ *   Default          every word must match the START of a word: "fien" finds "Fiennes", "ennes" does not.
+ *   Lazy mode (L)    every word may appear ANYWHERE: "ennes" finds "Fiennes".
+ *   Expression (*)   whole words with "*" wildcards, see below.
+ *
+ * "Expression mode"
  * Shared by history.html and popup.html (both load this file). The choice is remembered in localStorage.
  *   Every word is a WHOLE word: "cat" finds cat9, /cat/, #cat$ but not "catalog" or "bobcat" (only letters count as word characters).
  *   "*" opens a side:  cat* = starts with cat · *cat = ends with cat · *cat* = contains cat.
- *   EhExpr.on()                 → true while expression mode is on
- *   EhExpr.test(query, text)    → does `text` match every word of `query`?
+ *   EhExpr.on() / lazy()        → true while expression / lazy mode is on
+ *   EhExpr.test(query, text)    → expression mode: does `text` match every word of `query`?
+ *   EhExpr.match(query, text)   → the same for whichever mode is on
  *   EhExpr.attach(input, cb)    → badge + right-click item for a search <input>; cb() runs when the mode changes
  * The search box keeps the normal browser context menu; the background adds an "Expression mode" checkbox to it.
  */
 (function () {
   'use strict';
-  var KEY = 'eh_expr_mode';
-  var state = false;
-  try { state = localStorage.getItem(KEY) === '1'; } catch (_) {}
+  var KEY = 'eh_expr_mode', LAZY_KEY = 'eh_lazy_mode';
+  var state = false, lazy = false;
+  try { state = localStorage.getItem(KEY) === '1'; lazy = !state && localStorage.getItem(LAZY_KEY) === '1'; } catch (_) {}
   var inputs = [], listeners = [];
   function T(key, fb) { try { var v = (typeof window.tr === 'function') ? window.tr(key, fb) : fb; return typeof v === 'string' && v ? v : fb; } catch (_) { return fb; } }
+  function tip() {
+    return state ? T('expr_on_tip', 'Expression mode is on — right-click to turn it off')
+         : lazy  ? T('lazy_on_tip', 'Lazy mode is on (words match anywhere) — right-click to turn it off') : '';
+  }
   function refresh(rec) {
-    rec.badge.style.display = state ? '' : 'none';
-    rec.input.title = state ? T('expr_on_tip', 'Expression mode is on — right-click to turn it off') : '';
+    rec.badge.style.display = (state || lazy) ? '' : 'none';
+    rec.badge.textContent = lazy ? 'L' : '*';
+    rec.badge.title = rec.input.title = tip();
   }
-  function apply(v, notify) {
-    if (state === !!v) return;
-    state = !!v;
+  function apply(expr, lz) {
+    if (state === !!expr && lazy === !!lz) return;
+    state = !!expr; lazy = !!lz;
     inputs.forEach(refresh);
-    if (notify) listeners.forEach(function (f) { try { f(); } catch (_) {} });
+    listeners.forEach(function (f) { try { f(); } catch (_) {} });
   }
-  function set(v) {
-    try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (_) {}
-    apply(v, true);
+  function save(expr, lz) {
+    try { localStorage.setItem(KEY, expr ? '1' : '0'); localStorage.setItem(LAZY_KEY, lz ? '1' : '0'); } catch (_) {}
+    apply(expr, lz);
   }
+  function set(v)     { save(!!v, v ? false : lazy); }       // turning one mode on turns the other off
+  function setLazy(v) { save(v ? false : state, !!v); }
   // changed from another page of the extension
-  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(e.newValue === '1', true); });
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY && e.key !== LAZY_KEY) return;
+    try { apply(localStorage.getItem(KEY) === '1', localStorage.getItem(LAZY_KEY) === '1'); } catch (_) {}
+  });
+
+  // Lowercase + accents removed, so "jose" finds "José" (as the database's word index does)
+  function fold(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC'); }
+  var matcherCache = {};
+  function matcher(q) {
+    var key = (lazy ? 'L' : 'W') + q, m = matcherCache[key];
+    if (m) return m;
+    var tests = [];
+    String(q).split(/\s+/).filter(Boolean).forEach(function (word) {
+      var w = fold(word), parts = lazy ? [] : w.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+      if (!parts.length) { tests.push(function (hay) { return hay.indexOf(w) !== -1; }); return; }
+      parts.forEach(function (p) {
+        var re = new RegExp('(?<![\\p{L}\\p{N}\\p{M}])' + p, 'u');     // p holds only letters and digits
+        tests.push(function (hay) { return re.test(hay); });
+      });
+    });
+    m = function (text) { var hay = fold(text); return tests.every(function (t) { return t(hay); }); };
+    matcherCache = {}; matcherCache[key] = m;
+    return m;
+  }
+  function match(q, text) { return state ? test(q, text) : matcher(q)(text); }
 
   var termCache = {};
   function terms(q) {
@@ -155,11 +192,11 @@
   // contexts:['editable']). Before the menu opens we tell the background whether the item should be shown (only for the
   // search boxes) and whether it is ticked; when clicked, the background broadcasts EH_EXPR_TOGGLE and set() runs here.
   function announce(show) {
-    try { browser.runtime.sendMessage({ type: 'EH_EXPR_MENU', show: !!show, checked: state }).catch(function () {}); } catch (_) {}
+    try { browser.runtime.sendMessage({ type: 'EH_EXPR_MENU', show: !!show, checked: state, lazy: lazy  }).catch(function () {}); } catch (_) {}
   }
   try {
     browser.runtime.onMessage.addListener(function (m) {
-      if (m && m.type === 'EH_EXPR_TOGGLE') set(!!m.checked);
+       if (m && m.type === 'EH_EXPR_TOGGLE') (m.mode === 'lazy' ? setLazy : set)(!!m.checked);
     });
   } catch (_) {}
   // A right-click anywhere else in the page hides the item again (it must not show up in other text fields)
@@ -191,5 +228,5 @@
       if (e.ctrlKey && e.altKey && (e.key === 'e' || e.key === 'E')) { e.preventDefault(); set(!state); }
     });
   }
-  window.EhExpr = { on: function () { return state; }, set: set, test: test, attach: attach };
+  window.EhExpr = { on: function () { return state; }, lazy: function () { return lazy; }, set: set, setLazy: setLazy, test: test, match: match, attach: attach };
 })();

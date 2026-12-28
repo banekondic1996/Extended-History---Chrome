@@ -18,6 +18,7 @@ const SYNC_INTERVAL_KEY = 'eh_sync_interval'; // Minutes between today→history
 const CONTEXT_MENU_PARENT_ID        = 'eh_options';
 const CONTEXT_MENU_IGNORE_DOMAIN_ID = 'eh_ignore_domain';
 const CONTEXT_MENU_EXPR_ID          = 'eh_expr_mode';
+const CONTEXT_MENU_LAZY_ID          = 'eh_lazy_mode';
 const CONTEXT_MENU_STORE_TAB_ID     = 'eh_store_tab';
 const TAB_STORAGE_KEY               = 'eh_tab_storage';
 const FAV_CACHE_KEY                 = 'eh_fav_cache'; // domain → dataURL
@@ -1835,6 +1836,23 @@ browser.tabs.onRemoved.addListener(async tabId => {
   }
 });
 
+// Default search: each word of the query must match the START of a word (like the database's word index).
+// Lazy mode: each word may appear anywhere. Both ignore case and accents.
+function searchWordsMatcher(words, lazy) {
+  const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC');
+  const tests = [];
+  for (const word of words) {
+    const w = fold(word);
+    const parts = lazy ? [] : w.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+    if (!parts.length) { tests.push(hay => hay.includes(w)); continue; }
+    for (const p of parts) {
+      const re = new RegExp('(?<![\\p{L}\\p{N}\\p{M}])' + p, 'u');
+      tests.push(hay => re.test(hay));
+    }
+  }
+  return (text) => { const hay = fold(text); return tests.every(t => t(hay)); };
+}
+
 function exprTerms(q) {
   const L = '\\p{L}', out = [];
   for (const term of String(q).split(/\s+/).filter(Boolean)) {
@@ -1872,6 +1890,15 @@ async function ensureContextMenus() {
     contexts: ['editable'],
     documentUrlPatterns: extPages,
   }, made('expression menu'));
+    browser.contextMenus.create({
+     id: CONTEXT_MENU_LAZY_ID,
+      type: 'checkbox',
+      checked: false,
+      visible: false,
+      title: chrome.i18n.getMessage('lazy_mode') || 'Lazy mode',
+      contexts: ['editable'],
+    documentUrlPatterns: extPages,
+  }, made('lazy menu'));
 
   if (!pagesEnabled) return;   // right-click menu on web pages disabled by the user
   browser.contextMenus.create({
@@ -1902,16 +1929,19 @@ async function ensureContextMenus() {
 browser.runtime.onMessage.addListener((msg) => {
   if (!msg || msg.type !== 'EH_EXPR_MENU') return;
   browser.contextMenus.update(CONTEXT_MENU_EXPR_ID, { visible: !!msg.show, checked: !!msg.checked }).catch(() => {});
+  browser.contextMenus.update(CONTEXT_MENU_LAZY_ID, { visible: !!msg.show, checked: !!msg.lazy }).catch(() => {});
   try { browser.menus && browser.menus.refresh && browser.menus.refresh(); } catch (_) {}
 });
 
 browser.contextMenus.onClicked.addListener(async (info, tab) => {
-  const pageUrl = info.pageUrl || info.frameUrl || tab?.url || '';
+  
 
-  if (info.menuItemId === CONTEXT_MENU_EXPR_ID) {
-    browser.runtime.sendMessage({ type: 'EH_EXPR_TOGGLE', checked: !!info.checked }).catch(() => {});
+   if (info.menuItemId === CONTEXT_MENU_EXPR_ID || info.menuItemId === CONTEXT_MENU_LAZY_ID) {
+    const mode = info.menuItemId === CONTEXT_MENU_LAZY_ID ? 'lazy' : 'expr';
+    browser.runtime.sendMessage({ type: 'EH_EXPR_TOGGLE', mode, checked: !!info.checked }, () => { void chrome.runtime.lastError; });
     return;
   }
+  const pageUrl = info.pageUrl || info.frameUrl || tab?.url || '';
 
   if (info.menuItemId === CONTEXT_MENU_IGNORE_DOMAIN_ID) {
     if (!isTrackable(pageUrl)) return;
@@ -2908,13 +2938,15 @@ async function handle(msg) {
       const qRe = qExpr && qExpr.length ? qExpr : null;
       const qWords = (query && !qRe) ? query.toLowerCase().split(/\s+/).filter(Boolean) : [];
       const hasQuery = qWords.length > 0 || !!qRe;
+      const lazy = msg.lazy === true;
+      const wordsHit = searchWordsMatcher(qWords, lazy);
       const exprHit = (txt) => qRe.every(r => r.test(txt));
       const qMatch = (e) => {
         const hay = (mode==='title')  ? (e.title||'').toLowerCase()
                   : (mode==='url')    ? e.url.toLowerCase()
                   : (mode==='domain') ? (e.domain||'').toLowerCase()
                   : (e.url+' '+(e.title||'')+' '+(e.domain||'')).toLowerCase();
-        return qRe ? exprHit(mode === 'title' ? (e.title || '') : mode === 'url' ? e.url : mode === 'domain' ? (e.domain || '') : (e.url + ' ' + (e.title || '') + ' ' + (e.domain || ''))) : qWords.every(w => hay.includes(w));
+        return qRe ? exprHit(mode === 'title' ? (e.title || '') : mode === 'url' ? e.url : mode === 'domain' ? (e.domain || '') : (e.url + ' ' + (e.title || '') + ' ' + (e.domain || ''))) : wordsHit(hay);
       };
 
       // Past days come from local storage. When the whole history is NOT in memory, ask the

@@ -117,7 +117,7 @@ a { color: inherit; text-decoration: none; }
 .logo-text { font-size: 0.95rem; font-weight: 600; letter-spacing: -0.01em; }
 .logo-sub  { font-size: 0.65rem; color: var(--text3); margin-top: 1px; }
 
-.nav-body { flex: 1; padding: 12px 8px; overflow-y: auto; scrollbar-width: none; }
+.nav-body { flex: 1; padding: 4px 8px; overflow-y: auto; scrollbar-width: none; }
 .nav-body::-webkit-scrollbar { display: none; }
 
 .nav-group-label {
@@ -126,7 +126,7 @@ a { color: inherit; text-decoration: none; }
   color: var(--text3);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  padding: 8px 12px 4px;
+  padding: 8px 8px 4px;
 }
 
 .nav-item {
@@ -134,7 +134,7 @@ a { color: inherit; text-decoration: none; }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: none;
   border-radius: var(--r);
   background: none;
@@ -1939,3 +1939,30 @@ body.sortable-dragging * {
 }
 
 .qb-ghost { opacity: 0.4; }
+
+
+/* ── Bookmarks: Domains picker ─────────────────────────────────────────────── */
+.bm-dom-wrap { position: relative; flex-shrink: 0; }
+.bm-dom-pop {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  width: 300px; max-width: 80vw; max-height: min(480px, 70vh);
+  flex-direction: column; gap: 6px; padding: 10px;
+  background: var(--surf1); border: 1.5px solid var(--border2); border-radius: var(--r);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.bm-dom-search { max-width: none; width: 100%; flex: none; }
+.bm-dom-count { font-size: 0.7rem; color: var(--text3); padding: 0 2px; }
+.bm-dom-list { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
+.bm-dom-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: none; border: 0; border-radius: 6px; padding: 6px 8px;
+  color: var(--text); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer;
+}
+.bm-dom-item:hover, .bm-dom-item:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
+.bm-dom-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-dom-n { color: var(--text3); font-size: 0.7rem; flex-shrink: 0; }
+.bm-dom-empty { padding: 10px 8px; font-size: 0.78rem; color: var(--text3); }
+
+/* Drag-to-select: no accidental text selection in the lists */
+#listArea, .entry, .bm-sel-mode .bm-item { -webkit-user-select: none; user-select: none; }
+.bm-drag-count { position: fixed; top: -100px; left: 0; padding: 6px 12px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 600; }

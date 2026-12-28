@@ -482,21 +482,25 @@ function wordWhere(a) {
     const col = a.mode === 'title' ? "ifnull(title,'')" : a.mode === 'url' ? 'url' : a.mode === 'domain' ? "ifnull(domain,'')" : "(url || ' ' || ifnull(title,'') || ' ' || ifnull(domain,''))";
     c.push(`ehexpr(?, ${col})`); b.push(a.expr);
   }
+  // Substring matching (Lazy mode): every word matches ANYWHERE in the text ("ennes" finds "Fiennes"), ignoring case and, in titles, accents.
   // ASCII words use LIKE (case-insensitive for ASCII, no per-row string copy → several times faster than
-  // lower()+instr()). Words with non-ASCII letters use the Unicode-aware jslower(), like JS toLowerCase().
+  // lower()+instr()). The slower jsfold() only runs on titles that contain a non-ASCII character.
   const L = (w) => '%' + w.replace(/[\\%_]/g, '\\$&') + '%';
   for (const w of (a.words || [])) {
-    if (/^[\x00-\x7f]*$/.test(w)) {
-      if (a.mode === 'title')       { c.push("title LIKE ? ESCAPE '\\'"); b.push(L(w)); }
-      else if (a.mode === 'url')    { c.push("url LIKE ? ESCAPE '\\'"); b.push(L(w)); }
-      else if (a.mode === 'domain') { c.push("domain LIKE ? ESCAPE '\\'"); b.push(L(w)); }
-      else { c.push("(url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')"); b.push(L(w), L(w)); }
-    } else {
-      if (a.mode === 'title')       { c.push("instr(jslower(ifnull(title,'')), ?) > 0"); b.push(w); }
-      else if (a.mode === 'url')    { c.push('instr(jslower(url), ?) > 0'); b.push(w); }
-      else if (a.mode === 'domain') { c.push("instr(jslower(ifnull(domain,'')), ?) > 0"); b.push(w); }
-      else { c.push("(instr(jslower(url), ?) > 0 OR instr(jslower(ifnull(title,'')), ?) > 0)"); b.push(w, w); }
-    }
+    const ascii = /^[\x00-\x7f]*$/.test(w);
+    const plain = (col) => ascii ? { s: `${col} LIKE ? ESCAPE '\\'`, b: [L(w)] } : { s: `instr(jslower(ifnull(${col},'')), ?) > 0`, b: [w] };
+    const title = () => {
+      const folded = "instr(jsfold(title), ?) > 0";
+      if (!ascii) return { s: folded, b: [fold(w)] };
+      return { s: `(title LIKE ? ESCAPE '\\' OR (title GLOB '*[^ -~]*' AND ${folded}))`, b: [L(w), fold(w)] };
+    };
+    let parts;
+    if (a.mode === 'title')       parts = [title()];
+    else if (a.mode === 'url')    parts = [plain('url')];
+    else if (a.mode === 'domain') parts = [plain('domain')];
+    else                          parts = [plain('url'), title()];
+    c.push('(' + parts.map(p => p.s).join(' OR ') + ')');
+    for (const p of parts) b.push(...p.b);
   }
   const q = qfWhere(a.qf);
   c.push(...q.c); b.push(...q.b);
@@ -731,7 +735,7 @@ async function searchPage(a) {
   if (cid && tok) { await tick(); if (stale()) return { cancelled: true, total: null, entries: [] }; }
   const limit = a.limit || 0;
   const offset = a.offset || 0;
-  const fq = a.expr ? null : ftsQuery(a.words, a.mode);
+  const fq = (a.expr || a.lazy) ? null : ftsQuery(a.words, a.mode);
   if (fq) {
     if (stale()) return { cancelled: true, total: null, entries: [] };
     const rw = rangeWhere(a);
