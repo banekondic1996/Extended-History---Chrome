@@ -263,6 +263,10 @@ Fixed/changed in version 4.3.6:
 Fixed/changed in version 4.3.7:
 -Fixed tutorial missing page in Chrome version
 -Fixed context menu for multiple selected items in history, so it can be all opened in new tab.
+
+Fixed/changed in version 4.3.8:
+-Drag to multi-select needs Shift to be held now
+-Tutorial updated
 </pre>
 
 
