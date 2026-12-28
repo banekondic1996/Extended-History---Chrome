@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Extended History",
-  "version": "4.3.7",
+  "version": "4.3.8",
   "default_locale": "en",
   "description": "Unlimited history retention, session management and time tracking",
   "permissions": [
