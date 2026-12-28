@@ -258,7 +258,7 @@ Fixed/changed in version 4.3.6:
 -Changed right click of 'Recent history' inside popup to sort from oldest to newest the last 24h of history.
 -Fixed CSS navigation padding, cause some users didn't see "More" button inside navigation (firefox user feedback)
 -Fixed some search issues and added lazy mode for search
--Updated tutorial
+-Updated tutorial (9th tab in tutorial is disabled in Chrome, in next update it will show up, my mistake)
 
 </pre>
 
