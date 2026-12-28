@@ -260,6 +260,9 @@ Fixed/changed in version 4.3.6:
 -Fixed some search issues and added lazy mode for search
 -Updated tutorial (9th tab in tutorial is disabled in Chrome, in next update it will show up, my mistake)
 
+Fixed/changed in version 4.3.7:
+-Fixed tutorial missing page in Chrome version
+-Fixed context menu for multiple selected items in history, so it can be all opened in new tab.
 </pre>
 
 
