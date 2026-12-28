@@ -134,7 +134,7 @@ a { color: inherit; text-decoration: none; }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: none;
   border-radius: var(--r);
   background: none;
@@ -1958,3 +1958,7 @@ body.qb-cal .cal-sidebar-inner > :not(.qb-list) { flex-shrink: 0; }
 .bm-dom-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-dom-n { color: var(--text3); font-size: 0.7rem; flex-shrink: 0; }
 .bm-dom-empty { padding: 10px 8px; font-size: 0.78rem; color: var(--text3); }
+
+/* Drag-to-select: no accidental text selection in the lists */
+#listArea, .entry, .bm-sel-mode .bm-item { -webkit-user-select: none; user-select: none; }
+.bm-drag-count { position: fixed; top: -100px; left: 0; padding: 6px 12px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 600; }

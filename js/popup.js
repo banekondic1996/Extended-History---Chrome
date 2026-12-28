@@ -1,5 +1,6 @@
 // popup.js — fast, reads storage directly (no message round-trip for history list)
 
+let _recentOldestFirst = false;   // Recent History order (right-click the tab); declared early, loads can run during startup
 let _searchTimer = null;
 // ── Selection mode state ──────────────────────────────────────────────────────
 let _selMode = false;
@@ -571,7 +572,8 @@ async function performSearch(query) {
     const gen = ++_popSearchGen;
     const qf = (typeof qfActivePatterns === 'function') ? qfActivePatterns() : null;
     const expr = !!(window.EhExpr && window.EhExpr.on());
-    const base = { type: 'SEARCH', query, mode: 'all', noTotal: true, qf, expr, cid: POP_CID };
+    const lazy = !!(window.EhExpr && window.EhExpr.lazy());
+    const base = { type: 'SEARCH', query, mode: 'all', noTotal: true, qf, expr, lazy, cid: POP_CID };
     if (_popupSearchLimitMs > 0) base.startDate = Date.now() - _popupSearchLimitMs;
 
     const r = await popSend({ ...base, offset: 0, limit: POP_SEARCH_FIRST, token: gen });
@@ -597,8 +599,7 @@ async function performSearch(query) {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         const hit = (e) => {
             const hay = ((e.url || '') + ' ' + (e.title || '') + ' ' + (e.domain || tryDomain(e.url || ''))).toLowerCase();
-            if (expr && window.EhExpr.test) return window.EhExpr.test(query, hay);
-            return words.every(w => hay.includes(w));
+            return window.EhExpr ? window.EhExpr.match(query, hay) : words.every(w => hay.includes(w));
         };
         live = rr.entries.filter(hit).filter(e => { const k = dk(e); if (seen.has(k)) return false; seen.add(k); return true; });
         if (typeof qfPopupFilter === 'function') live = qfPopupFilter(live);
@@ -755,14 +756,21 @@ function loadTodayHistory(preserveScroll) {
         if (chrome.runtime.lastError || !r) {
             // Fallback: read directly from storage (handles SW not running yet)
             chrome.storage.local.get('eh_today_history', s => {
-                const fallback = qfPopupFilter((s.eh_today_history || []).slice().sort((a, b) => b.visitTime - a.visitTime)).slice(0, 1000);
+                const fallback = orderRecent(qfPopupFilter((s.eh_today_history || []).slice()));
                 onSettingsReady(() => renderTodayHistory(fallback, preserveScroll));
             });
             return;
         }
-        const entries = qfPopupFilter((r.entries || []).slice().sort((a, b) => b.visitTime - a.visitTime)).slice(0, 1000);
+        const entries = orderRecent(qfPopupFilter((r.entries || []).slice()));
         onSettingsReady(() => renderTodayHistory(entries, preserveScroll));
     });
+}
+
+// Newest first: the latest 1000. Oldest first: everything, so it really starts at the oldest entry
+// and can be scrolled through to the newest (rows are rendered lazily either way).
+function orderRecent(entries) {
+    if (_recentOldestFirst) return entries.sort((a, b) => a.visitTime - b.visitTime);
+    return entries.sort((a, b) => b.visitTime - a.visitTime).slice(0, 1000);
 }
 
 // ── Selection mode helpers ──────────────────────────────────────────────────
@@ -1333,65 +1341,17 @@ function loadTabStoragePopup() {
 // ── History tab sub-views ────────────────────────────────────────────────────
 function showHistoryRecent() {
     document.getElementById('h-recent').classList.add('active');
-    document.getElementById('h-mostvisited').classList.remove('active');
-    const tab = document.getElementById('historyTab');
-    if (tab) tab.textContent = tr('pop_recent_history', 'Recent History');
+    setRecentOrder(false);
     updateSidebarDayNavVisibility();
 }
 
-function showHistoryMostVisited() {
-    document.getElementById('h-recent').classList.remove('active');
-    document.getElementById('h-mostvisited').classList.add('active');
+// Right-click on the "Recent History" tab flips between newest-first and oldest-first (shown by the ↑).
+function setRecentOrder(oldestFirst) {
+    const changed = _recentOldestFirst !== oldestFirst;
+    _recentOldestFirst = oldestFirst;
     const tab = document.getElementById('historyTab');
-    if (tab) tab.textContent = tr('most_visited', 'Most Visited');
-    loadMostVisitedPopup();
-    updateSidebarDayNavVisibility();
-}
-
-function loadMostVisitedPopup() {
-    const el = document.getElementById('mvPopup');
-    if (!el) return;
-    el.innerHTML = '<div class="loading">' + tr('loading', 'Loading…') + '</div>';
-    chrome.runtime.sendMessage({ type: 'GET_MOST_VISITED', viewType: 'domain', period: '10' }, (r) => {
-        if (chrome.runtime.lastError || !r || !r.items || !r.items.length) {
-            el.innerHTML = '<div class="empty">' + tr('pop_no_data', 'No data yet') + '</div>';
-            return;
-        }
-        el.innerHTML = '';
-        r.items.slice(0, 15).forEach((item, i) => {
-            const row = document.createElement('div');
-            row.className = 'mv-row';
-
-            const rank = document.createElement('span');
-            rank.className = 'mv-rank';
-            rank.textContent = i + 1;
-
-            const fav = document.createElement('img');
-            fav.className = 'mv-fav';
-            setFavicon(fav, item.identifier);
-            fav.addEventListener('error', () => { fav.style.visibility = 'hidden'; });
-
-            const domain = document.createElement('span');
-            domain.className = 'mv-domain';
-            domain.textContent = item.identifier;
-
-            const count = document.createElement('span');
-            count.className = 'mv-count';
-            count.textContent = item.count + 'x';
-
-            row.appendChild(rank);
-            row.appendChild(fav);
-            row.appendChild(domain);
-            row.appendChild(count);
-
-            row.style.cursor = 'pointer';
-            row.addEventListener('click', () => {
-                chrome.tabs.create({ url: 'https://' + item.identifier });
-            });
-
-            el.appendChild(row);
-        });
-    });
+    if (tab) tab.textContent = tr('pop_recent_history', 'Recent History') + (oldestFirst ? ' ↑' : '');
+    if (changed) refreshRecentHistoryView(false);
 }
 
 // Wire the Tab Storage tab: left-click → stored view, right-click → quick-store view
@@ -1427,7 +1387,8 @@ function loadMostVisitedPopup() {
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
         document.getElementById('panel-history').classList.add('active');
         showTsStoredLabel();
-        showHistoryMostVisited();
+        updateSidebarDayNavVisibility();
+        setRecentOrder(!_recentOldestFirst);
     });
     historyTab.addEventListener('click', () => {
         showHistoryRecent();
@@ -1667,11 +1628,12 @@ function loadHistoryForSidebarDate(preserveScroll) {
     const end   = new Date(_sidebarViewDate); end.setHours(23, 59, 59, 999);
     chrome.runtime.sendMessage({
         type: 'SEARCH', query: '', mode: 'all',
-        startDate: start.getTime(), endDate: end.getTime(), limit: 1000,
+        startDate: start.getTime(), endDate: end.getTime(), limit: _recentOldestFirst ? 20000 : 1000,
         qf: (typeof qfActivePatterns === 'function') ? qfActivePatterns() : null
     }, r => {
         if (chrome.runtime.lastError || !r) return;
-        const entries = qfPopupFilter((r.entries || []).slice().sort((a, b) => b.visitTime - a.visitTime));
+        const entries = qfPopupFilter((r.entries || []).slice())
+            .sort((a, b) => _recentOldestFirst ? a.visitTime - b.visitTime : b.visitTime - a.visitTime);
         onSettingsReady(() => renderTodayHistory(entries, preserveScroll));
     });
 }

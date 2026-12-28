@@ -93,7 +93,7 @@ body{background: #000000;color:var(--text);font-family:system-ui,-apple-system,'
             <div class="tip-icon">🔍</div>
             <div>
               <div class="tip-title">Full-text search across all history</div>
-              <div class="tip-desc">Use the search bar to find any page by <strong>title, URL, or domain</strong>. Filter further by date or hour using the pill bar at the top of the history page. Multiple words contained search is performed when space is used, order of words isn't improtant</div>
+              <div class="tip-desc">Use the search bar to find any page by <strong>title, URL, or domain</strong>. Filter further by date or hour using the pill bar at the top of the history page. Separate several words with spaces; each must match the start of a word, in any order</div>
             </div>
           </div>
         </div>
@@ -373,7 +373,44 @@ body{background: #000000;color:var(--text);font-family:system-ui,-apple-system,'
             <div class="tip-icon">↕️</div>
             <div>
               <div class="tip-title">Sort from oldest to newest?</div>
-              <div class="tip-desc">Just <strong>right click</strong> any <strong>date</strong> button.</div>
+              <div class="tip-desc">Just <strong>right click</strong> any <strong>date</strong> button or <strong>'Recent history'</strong> button in popup.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 9: Search modes and sessions -->
+      <div class="card">
+        <div class="logo">
+          <div class="logo-icon">🧠</div>
+          <div>
+            <div class="logo-title">Even more tricks</div>
+            <div class="logo-sub">Search modes · sessions</div>
+          </div>
+        </div>
+
+        <p class="welcome-text">By default, search matches the <strong>start of words</strong>: <strong>fien</strong> finds "Fiennes", <strong>ennes</strong> doesn't. <strong>Right-click the search box</strong> to switch modes.</p>
+
+        <div class="tips">
+          <div class="tip">
+            <div class="tip-icon">✳️</div>
+            <div>
+              <div class="tip-title">Expression mode (*)</div>
+              <div class="tip-desc">Matches <strong>whole words</strong>: <strong>cat</strong> finds "cat" and "cat9", but not "catalog" or "bobcat". Add <strong>*</strong> to open a side: <strong>cat*</strong> starts with, <strong>*cat</strong> ends with, <strong>*cat*</strong> contains.</div>
+            </div>
+          </div>
+          <div class="tip">
+            <div class="tip-icon">🔤</div>
+            <div>
+              <div class="tip-title">Lazy mode (L)</div>
+              <div class="tip-desc">Finds your words <strong>anywhere</strong>, even in the middle of another word: <strong>ennes</strong> finds "Fiennes". It can be a bit slower on a very large history.</div>
+            </div>
+          </div>
+          <div class="tip">
+            <div class="tip-icon">🗑️</div>
+            <div>
+              <div class="tip-title">Right-click to delete a session</div>
+              <div class="tip-desc">On the History page, open <strong>Sessions</strong>, <strong>right-click the header of a past session</strong> and choose <strong>Delete</strong>.</div>
             </div>
           </div>
         </div>

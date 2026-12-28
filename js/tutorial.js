@@ -25,7 +25,7 @@
 
 (function () {
   var track   = document.getElementById('track');
-  var cards   = 8;
+  var cards   = 9;
   var dotsEl  = document.getElementById('dots');
   var prevBtn = document.getElementById('prevBtn');
   var nextBtn = document.getElementById('nextBtn');
